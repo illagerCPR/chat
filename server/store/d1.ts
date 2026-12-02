@@ -47,6 +47,8 @@ export type R2BucketLike = {
 const MAX_BATCH_STATEMENTS = 99
 /** D1 单条语句的绑定参数上限是 100，IN (...) 的占位符按 90 个留余量。 */
 const MAX_IN_PARAMS = 90
+/** R2 单次多键删除上限 1000；空列表会被拒绝（错误 10027），必须整段跳过。 */
+const MAX_R2_DELETE_KEYS = 1000
 
 const chunked = <T>(items: readonly T[], size: number): T[][] => {
   const result: T[][] = []
@@ -121,12 +123,19 @@ export class D1ChatStore implements ChatStore {
     return result.results.map((row) => row.id)
   }
 
+  /** R2 多键删除：空列表整段跳过（真实 R2 会报 10027），超过 1000 个按键上限分批。 */
+  private async deleteFileKeys(keys: readonly string[]): Promise<void> {
+    for (const chunk of chunked(keys, MAX_R2_DELETE_KEYS)) {
+      await this.bucket.delete([...chunk])
+    }
+  }
+
   /** 删除附件：先删 R2 字节，再删 D1 行；中途失败最多留下无人引用的对象。 */
   private async dropFiles(ids: readonly string[]): Promise<void> {
     if (ids.length === 0) {
       return
     }
-    await this.bucket.delete(ids.map(fileKey))
+    await this.deleteFileKeys(ids.map(fileKey))
     for (const chunk of chunked(ids, MAX_IN_PARAMS)) {
       const placeholders = chunk.map(() => '?').join(', ')
       await this.db
@@ -266,7 +275,7 @@ export class D1ChatStore implements ChatStore {
       this.db.prepare('DELETE FROM staging_files'),
     ])
     // 暂存附件与正式附件同 key，清空暂存时它们一定是刚上传、还没被引用
-    await this.bucket.delete(result.results.map((row) => fileKey(row.id)))
+    await this.deleteFileKeys(result.results.map((row) => fileKey(row.id)))
   }
 
   /**
@@ -319,7 +328,7 @@ export class D1ChatStore implements ChatStore {
       this.db.prepare('DELETE FROM staging_sessions'),
       this.db.prepare('DELETE FROM staging_files'),
     ])
-    await this.bucket.delete(stale.results.map((row) => fileKey(row.id)))
+    await this.deleteFileKeys(stale.results.map((row) => fileKey(row.id)))
     return summaries.results
   }
 

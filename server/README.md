@@ -97,6 +97,7 @@ D1 侧的几处取舍：
 - 多表写入一律 `db.batch()`；单会话引用超过 97 个附件时，超出的引用分批追加（会话行与第一批引用仍然原子）。
 - `files` 表只用于「哪些附件还有人引用」，字节在 R2。删除会话时先删 D1 引用、再删 R2 对象；中途失败最多留下无人引用的对象，不影响正确性。
 - 导入暂存的附件与正式附件**共用同一个 key**，提交时不需要搬字节；覆盖导入只在一个 batch 里换引用关系，被替换掉的旧附件随后从 R2 删除，追加导入则直接保留新对象。
+- R2 的多键删除单次最多 1000 个，**空列表会被拒绝（错误 `10027`；本地 Miniflare 不校验，只有真实环境暴露）**。删除统一走 `deleteFileKeys`：空列表整段跳过、超过 1000 个分批；清空暂存、覆盖后回收旧附件、删除会话回收附件都走它。
 
 ## API
 
@@ -115,7 +116,7 @@ D1 侧的几处取舍：
 | PUT    | `/api/staging/sessions/:id` | `addStagingSession`         | 导入暂存                                                             |
 | PUT    | `/api/staging/files/:id`    | `saveStagingFiles`          | 导入暂存                                                             |
 | PATCH  | `/api/staging/file-types`   | `updateStagingFileTypes`    | `{ types: { [fileId]: mime } }`                                      |
-| POST   | `/api/staging/commit`       | `commitStaging`             | `?mode=replace`（缺省）整体替换或 `?mode=append` 追加，返回新列表   |
+| POST   | `/api/staging/commit`       | `commitStaging`             | `?mode=replace`（缺省）整体替换或 `?mode=append` 追加，返回新列表    |
 | DELETE | `/api/staging`              | `clearStaging`              | 清空暂存                                                             |
 
 写入顺序：`saveSession` 先 PUT 附件再 PUT 会话，所以会话一旦可见，它的附件一定已经落库；中途失败只会留下没人引用的原件，等下一次删除会话或导入提交时回收。
