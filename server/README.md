@@ -96,7 +96,7 @@ D1 侧的几处取舍：
 
 - 多表写入一律 `db.batch()`；单会话引用超过 97 个附件时，超出的引用分批追加（会话行与第一批引用仍然原子）。
 - `files` 表只用于「哪些附件还有人引用」，字节在 R2。删除会话时先删 D1 引用、再删 R2 对象；中途失败最多留下无人引用的对象，不影响正确性。
-- 导入暂存的附件与正式附件**共用同一个 key**，提交时不需要搬字节；`commitStaging` 只在一个 batch 里换引用关系，被替换掉的旧附件随后从 R2 删除。
+- 导入暂存的附件与正式附件**共用同一个 key**，提交时不需要搬字节；覆盖导入只在一个 batch 里换引用关系，被替换掉的旧附件随后从 R2 删除，追加导入则直接保留新对象。
 
 ## API
 
@@ -115,7 +115,7 @@ D1 侧的几处取舍：
 | PUT    | `/api/staging/sessions/:id` | `addStagingSession`         | 导入暂存                                                             |
 | PUT    | `/api/staging/files/:id`    | `saveStagingFiles`          | 导入暂存                                                             |
 | PATCH  | `/api/staging/file-types`   | `updateStagingFileTypes`    | `{ types: { [fileId]: mime } }`                                      |
-| POST   | `/api/staging/commit`       | `commitStaging`             | 整体替换，返回新列表                                                 |
+| POST   | `/api/staging/commit`       | `commitStaging`             | `?mode=replace`（缺省）整体替换或 `?mode=append` 追加，返回新列表   |
 | DELETE | `/api/staging`              | `clearStaging`              | 清空暂存                                                             |
 
 写入顺序：`saveSession` 先 PUT 附件再 PUT 会话，所以会话一旦可见，它的附件一定已经落库；中途失败只会留下没人引用的原件，等下一次删除会话或导入提交时回收。
@@ -134,9 +134,14 @@ staging_sessions / staging_files / staging_session_files        -- 结构同正�
 - `session_files` 记录引用关系：删除会话时级联清边，再删掉没有被任何会话引用的附件。同一个附件可能被多个会话或同一会话的多条消息引用，只按引用关系回收。
 - SQLite 版用 `PRAGMA auto_vacuum = INCREMENTAL` + 删除后 `PRAGMA incremental_vacuum`，让删掉的附件页真正还给文件系统；D1 由平台管理空间。
 
-### 导入的原子替换
+### 导入的提交
 
-历史导入在前端完成解析与校验，把结果写进暂存表：逐条 `PUT /api/staging/sessions/:id`、`PUT /api/staging/files/:id`，图片 MIME 回填走 `PATCH /api/staging/file-types`。全部写完再 `POST /api/staging/commit`，服务端「清空正式表 → 从暂存灌入 → 清空暂存」在一处完成，失败整体回滚，原有对话不受影响，也不需要崩溃恢复逻辑。
+历史导入在前端完成解析与校验，把选中的会话写进暂存表：逐条 `PUT /api/staging/sessions/:id`、`PUT /api/staging/files/:id`，图片 MIME 回填走 `PATCH /api/staging/file-types`。全部写完再 `POST /api/staging/commit?mode=…`：
+
+- `replace`（缺省）：清空正式表 → 从暂存灌入 → 清空暂存，整体替换现有对话与附件。
+- `append`：直接并入正式表。会话用普通 `INSERT`，主键撞上已有记录会让整个事务（SQLite）或 batch（D1）失败，不会覆盖本地对话；附件按主键覆盖，同一原件重复导入时内容一致。
+
+两种方式都在一处完成，失败整体回滚，原有对话不受影响，也不需要崩溃恢复逻辑。
 
 ## 静态资源
 

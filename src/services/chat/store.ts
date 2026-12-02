@@ -465,7 +465,7 @@ const waitForIdle = (sessionId?: string) =>
  * 替换历史对话：先写入暂存，成功后原子替换旧记录；写入为空即删除全部会话与附件。
  * 期间停止生成并禁止修改会话；失败时清除暂存，保留原有记录。
  */
-export const replaceHistory = async (write: () => Promise<void>): Promise<number> => {
+export const replaceHistory = async (write: () => Promise<unknown>): Promise<number> => {
   if (get().importingHistory) {
     throw new Error('History replacement is already in progress')
   }
@@ -484,7 +484,7 @@ export const replaceHistory = async (write: () => Promise<void>): Promise<number
     let summaries: SessionSummary[]
     try {
       await write()
-      summaries = await db.commitStaging()
+      summaries = await db.commitStaging('replace')
     } catch (error) {
       await db.clearStaging().catch(db.reportStorageError('clear unfinished history replacement'))
       throw error
@@ -514,6 +514,42 @@ export const replaceHistory = async (write: () => Promise<void>): Promise<number
       void initChat()
     }
   }
+}
+
+export type HistoryImportCounts = {
+  /** 写入的会话数 */
+  count: number
+  /** 追加导入时跳过的本地已有会话数 */
+  skipped: number
+}
+
+/**
+ * 追加导入：把暂存并入现有会话，不打断正在生成的回复，也不重置缓存与草稿。
+ * 写入暂存阶段不触碰正式数据，完成后再短暂加锁提交；失败时清空暂存，原有记录不变。
+ * write 返回本次因本地已有同 ID 而跳过的会话数。
+ */
+export const appendHistory = async (write: () => Promise<number>): Promise<HistoryImportCounts> => {
+  if (get().importingHistory) {
+    throw new Error('History import is already in progress')
+  }
+  await db.clearStaging()
+  let skipped = 0
+  let summaries: SessionSummary[]
+  try {
+    skipped = await write()
+    set({ importingHistory: true })
+    try {
+      summaries = await db.commitStaging('append')
+    } finally {
+      set({ importingHistory: false })
+      retrySaveSessions()
+    }
+  } catch (error) {
+    await db.clearStaging().catch(db.reportStorageError('clear unfinished history import'))
+    throw error
+  }
+  set((state) => ({ sessions: sortSessions([...state.sessions, ...summaries]) }))
+  return { count: summaries.length, skipped }
 }
 
 export const newChat = () => {

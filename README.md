@@ -170,7 +170,7 @@ Your provider settings and interface settings are always stored in the browser's
 
 In all three cases, sending messages, uploading attachments, and using speech features send the relevant content to the configured API service.
 
-History import and export in Settings use ZIP archives. After confirmation and successful validation, importing replaces all conversations and attachments. Exports include conversations and locally available original images, but exclude API keys, settings, and original non-image attachments. See the [history import/export documentation (Chinese)](src/services/chat/history/README.md) for the archive format and preservation details.
+History import and export in Settings use ZIP archives. Before importing you can pick the chats to bring in and choose to add them to existing chats (local chats with the same id are skipped) or to replace all current chats and attachments. Exports can likewise include only the chats you select. Archives contain conversations and locally available original images, but exclude API keys, settings, and original non-image attachments. See the [history import/export documentation (Chinese)](src/services/chat/history/README.md) for the archive format and preservation details.
 
 Settings → Data → Delete all chats clears all conversations, original attachments, and unsent drafts after confirmation. It stops ongoing replies and returns to a new chat. Your API key and settings are preserved; files already uploaded to the API service are not deleted. When self-hosting, this clears the server database rows, not the database file inside the volume.
 

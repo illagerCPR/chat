@@ -215,10 +215,12 @@ export const indexedDbStorage: Storage = {
   },
 
   /**
-   * 导入完成后用暂存替换正式数据：同一事务中替换会话、摘要和原件，并清空暂存。
+   * 导入完成后搬移暂存数据，两种模式在同一个事务里完成：
+   * - replace：先清空会话、摘要与原件，再用暂存整体替换；
+   * - append：直接把暂存并入现有数据，已有会话一条都不动。
    * 逐条游标复制，同一时间只读取一条记录；事务失败时整体回滚，正式数据不变。
    */
-  commitStaging: async () => {
+  commitStaging: async (mode) => {
     const summaries: SessionSummary[] = []
     const tx = (await getDB()).transaction(
       ['sessions', 'sessionSummaries', 'files', 'sessionsStaging', 'filesStaging'],
@@ -227,16 +229,22 @@ export const indexedDbStorage: Storage = {
     const move = async (from: 'sessionsStaging' | 'filesStaging', to: 'sessions' | 'files') => {
       try {
         const target = tx.objectStore(to)
-        await target.clear()
-        if (to === 'sessions') {
-          await tx.objectStore('sessionSummaries').clear()
+        if (mode === 'replace') {
+          await target.clear()
+          if (to === 'sessions') {
+            await tx.objectStore('sessionSummaries').clear()
+          }
         }
         for (
           let cursor = await tx.objectStore(from).openCursor();
           cursor;
           cursor = await cursor.continue()
         ) {
-          await target.put(cursor.value)
+          // 追加时用 add：一旦撞上已有主键就整体回滚，不静默覆盖用户的会话。
+          // 原件按 id 覆盖写入，共享同一附件的旧记录内容一致。
+          await (mode === 'append' && to === 'sessions'
+            ? target.add(cursor.value)
+            : target.put(cursor.value))
           if (to === 'sessions') {
             const summary = storedSummary(cursor.value as Session)
             await tx.objectStore('sessionSummaries').put(summary)

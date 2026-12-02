@@ -1,7 +1,7 @@
 import type { Session, SessionSummary } from '../types.js'
 import { indexedDbStorage } from './indexeddb.js'
 import { probeServer, serverStorage } from './server.js'
-import type { Storage, StoredFile } from './types.js'
+import type { StagingCommitMode, Storage, StoredFile } from './types.js'
 
 export type StorageMode = 'server' | 'indexeddb'
 
@@ -73,8 +73,8 @@ export const updateStagingFileTypes = async (
   sessionIds: ReadonlySet<string>
 ): Promise<void> => (await getStorage()).updateStagingFileTypes(types, sessionIds)
 
-export const commitStaging = async (): Promise<SessionSummary[]> =>
-  (await getStorage()).commitStaging()
+export const commitStaging = async (mode: StagingCommitMode): Promise<SessionSummary[]> =>
+  (await getStorage()).commitStaging(mode)
 
 /** 本地存储失败不打断对话，只在控制台留痕 */
 export const reportStorageError = (action: string) => (error: unknown) => {

@@ -141,6 +141,7 @@
 
 .importProgress {
   display: flex;
+  margin-top: 10px;
   align-items: center;
   justify-content: space-between;
   width: 100%;
@@ -477,13 +478,135 @@
   }
 }
 
-.importConfirm {
+.historyDialog {
+  width: 480px;
+  max-height: calc(100dvh - 32px);
   padding-top: 26px;
-  padding-bottom: 24px;
 }
 
-.importConfirmText {
+.historyReading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  color: var(--dsw-alias-label-secondary);
+
+  > svg {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    animation: spin 0.8s linear infinite;
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
+  }
+}
+
+.historyModes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.historyMode {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 12px;
+  cursor: pointer;
+  transition: background-color var(--ds-transition-duration) var(--ds-ease-in-out);
+
+  &:hover {
+    background-color: var(--dsw-specific-selector);
+  }
+}
+
+.historyModeSelected {
+  border-color: var(--dsw-alias-brand-primary);
+}
+
+.historyModeHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   color: var(--dsw-alias-label-primary);
+  font-weight: 500;
+}
+
+.historyModeHint {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.historyModeDanger {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.historySessions {
+  overflow: hidden;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 12px;
+}
+
+.historySelectAll {
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
+  font-weight: 500;
+}
+
+.historySessionScroll {
+  max-height: min(300px, 38dvh);
+  overflow-y: auto;
+}
+
+.historySessionRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 10px;
+  cursor: pointer;
+
+  &:hover {
+    background-color: var(--dsw-specific-selector);
+  }
+
+  > input {
+    flex-shrink: 0;
+    margin: 4px 0 0;
+  }
+}
+
+.historySessionText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.historySessionTitle {
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.historySessionMeta {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.historyCount {
+  margin-top: 8px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: right;
 }
 
 .deleteConfirm {

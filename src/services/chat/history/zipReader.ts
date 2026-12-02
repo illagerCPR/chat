@@ -297,6 +297,62 @@ export type ArchiveEntry = {
   stream: AsyncIterable<Uint8Array>
 }
 
+/** 单个条目的读取流：逐块读取并按需解压，读完校验大小与 CRC。 */
+const entryStream = (file: File, entry: Entry, boundary: number) =>
+  (async function* (): AsyncGenerator<Uint8Array> {
+    const start = await readEntryOffset(file, entry, boundary)
+    let written = 0
+    let crc = 0xffffffff
+    const pending: Uint8Array[] = []
+    const append = (chunk: Uint8Array) => {
+      written += chunk.length
+      if (written > entry.size) {
+        invalid()
+      }
+      for (const byte of chunk) {
+        crc = (crc >>> 8) ^ crcTable[(crc ^ byte) & 0xff]
+      }
+      if (chunk.length) {
+        pending.push(chunk)
+      }
+    }
+    const inflate = entry.method === 8 ? new Inflate(append) : null
+    for (let offset = 0; offset < entry.compressedSize; offset += READ_CHUNK_BYTES) {
+      const chunk = await readBytes(
+        file,
+        start + offset,
+        Math.min(READ_CHUNK_BYTES, entry.compressedSize - offset)
+      )
+      if (!inflate) {
+        append(chunk)
+        yield* pending.splice(0)
+        continue
+      }
+      for (let cursor = 0; cursor < chunk.length; cursor += INFLATE_CHUNK_BYTES) {
+        const sliceEnd = Math.min(cursor + INFLATE_CHUNK_BYTES, chunk.length)
+        inflate.push(chunk.subarray(cursor, sliceEnd), offset + sliceEnd === entry.compressedSize)
+        // yield 暂停解压，等待调用方完成异步写入；不缓存整个条目。
+        yield* pending.splice(0)
+      }
+    }
+    if (inflate && entry.compressedSize === 0) {
+      inflate.push(new Uint8Array(), true)
+      yield* pending.splice(0)
+    }
+    if (written !== entry.size || (crc ^ 0xffffffff) >>> 0 !== entry.crc) {
+      invalid()
+    }
+    // 读完正文再检查描述符，避免提前跳到条目末尾。
+    await checkDataDescriptor(file, entry, start + entry.compressedSize, boundary)
+  })()
+
+const archiveEntry = (file: File, entry: Entry, boundary: number): ArchiveEntry => ({
+  path: entry.path,
+  size: entry.size,
+  offset: entry.offset,
+  stream: entryStream(file, entry, boundary),
+})
+
 /**
  * 按物理顺序枚举文件，校验并跳过目录。各文件可按需逐块读取并校验 CRC。
  * 数据块可能共享读窗口，请勿修改。
@@ -310,55 +366,24 @@ export async function* readArchive(file: File): AsyncGenerator<ArchiveEntry> {
       await checkDataDescriptor(file, entry, start + entry.compressedSize, boundary)
       continue
     }
-    const stream = async function* (): AsyncGenerator<Uint8Array> {
-      const start = await readEntryOffset(file, entry, boundary)
-      let written = 0
-      let crc = 0xffffffff
-      const pending: Uint8Array[] = []
-      const append = (chunk: Uint8Array) => {
-        written += chunk.length
-        if (written > entry.size) {
-          invalid()
-        }
-        for (const byte of chunk) {
-          crc = (crc >>> 8) ^ crcTable[(crc ^ byte) & 0xff]
-        }
-        if (chunk.length) {
-          pending.push(chunk)
-        }
-      }
-      const inflate = entry.method === 8 ? new Inflate(append) : null
-      for (let offset = 0; offset < entry.compressedSize; offset += READ_CHUNK_BYTES) {
-        const chunk = await readBytes(
-          file,
-          start + offset,
-          Math.min(READ_CHUNK_BYTES, entry.compressedSize - offset)
-        )
-        if (!inflate) {
-          append(chunk)
-          yield* pending.splice(0)
-          continue
-        }
-        for (let cursor = 0; cursor < chunk.length; cursor += INFLATE_CHUNK_BYTES) {
-          const sliceEnd = Math.min(cursor + INFLATE_CHUNK_BYTES, chunk.length)
-          inflate.push(chunk.subarray(cursor, sliceEnd), offset + sliceEnd === entry.compressedSize)
-          // yield 暂停解压，等待调用方完成异步写入；不缓存整个条目。
-          yield* pending.splice(0)
-        }
-      }
-      if (inflate && entry.compressedSize === 0) {
-        inflate.push(new Uint8Array(), true)
-        yield* pending.splice(0)
-      }
-      if (written !== entry.size || (crc ^ 0xffffffff) >>> 0 !== entry.crc) {
-        invalid()
-      }
-      // 读完正文再检查描述符，避免提前跳到条目末尾。
-      await checkDataDescriptor(file, entry, start + entry.compressedSize, boundary)
-    }
-    yield { path: entry.path, size: entry.size, offset: entry.offset, stream: stream() }
+    yield archiveEntry(file, entry, boundary)
   }
   fileWindows.delete(file)
+}
+
+/**
+ * 按条目名打开单个文件：只解析中央目录，不读取其他条目的内容。
+ * 用于导入前只读会话索引做预览；条目不存在或不是文件时返回 null。
+ */
+export const openArchiveEntry = async (file: File, path: string): Promise<ArchiveEntry | null> => {
+  const directory = await readDirectory(file)
+  const index = directory.entries.findIndex((entry) => entry.path === path)
+  const entry = index === -1 ? undefined : directory.entries[index]
+  if (!entry || entry.path.endsWith('/')) {
+    return null
+  }
+  const boundary = directory.entries[index + 1]?.offset ?? directory.offset
+  return archiveEntry(file, entry, boundary)
 }
 
 /** detectType 最多接收条目的前 16 字节。 */
