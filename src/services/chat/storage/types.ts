@@ -7,6 +7,13 @@ export type StoredFile = {
 }
 
 /**
+ * 暂存提交方式：
+ * - replace：用暂存内容替换现有的全部会话与附件（导入即覆盖）；
+ * - append：把暂存内容并入现有数据，不动已有会话（追加导入）。
+ */
+export type StagingCommitMode = 'replace' | 'append'
+
+/**
  * 对话数据的读写接口，两套实现共用：
  * - indexeddb.ts：浏览器本地存储，静态部署或没有后端时使用
  * - server.ts：自托管部署的容器内存储服务
@@ -31,5 +38,5 @@ export type Storage = {
     types: ReadonlyMap<string, string>,
     sessionIds: ReadonlySet<string>
   ): Promise<void>
-  commitStaging(): Promise<SessionSummary[]>
+  commitStaging(mode: StagingCommitMode): Promise<SessionSummary[]>
 }

@@ -1,5 +1,8 @@
 import { HttpError } from './errors.ts'
 
+/** 暂存提交方式：replace 覆盖全部会话，append 并入现有数据。 */
+export type StagingCommitMode = 'replace' | 'append'
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
@@ -136,4 +139,15 @@ export const retitleSessionJson = (json: string, title: string): string | null =
   }
   session.title = title
   return JSON.stringify(session)
+}
+
+/** 暂存提交方式：缺省按覆盖处理，与旧版客户端保持一致。 */
+export const parseStagingCommitMode = (mode: string | null): StagingCommitMode => {
+  if (mode === null || mode === 'replace') {
+    return 'replace'
+  }
+  if (mode === 'append') {
+    return 'append'
+  }
+  throw new HttpError(400, 'Unsupported staging commit mode')
 }

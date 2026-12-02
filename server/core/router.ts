@@ -7,7 +7,13 @@ import {
   readJsonBody,
   readMimeType,
 } from './http.ts'
-import { parseFileTypesUpdate, parseId, parseSessionInput, parseTitleUpdate } from './validate.ts'
+import {
+  parseFileTypesUpdate,
+  parseId,
+  parseSessionInput,
+  parseStagingCommitMode,
+  parseTitleUpdate,
+} from './validate.ts'
 import type { ChatStore, StorageDescriptor } from '../store/types.ts'
 
 export type RouterLimits = {
@@ -130,7 +136,9 @@ const handleRequest = async (request: Request, { store, limits, storage }: Route
     }
     if (first === 'commit' && second === undefined) {
       assertMethod(method, ['POST'])
-      return jsonResponse(200, { sessions: await store.commitStaging() })
+      // 缺省按覆盖提交，旧版客户端不带这个参数
+      const mode = parseStagingCommitMode(url.searchParams.get('mode'))
+      return jsonResponse(200, { sessions: await store.commitStaging(mode) })
     }
     if (first === 'file-types' && second === undefined) {
       assertMethod(method, ['PATCH'])

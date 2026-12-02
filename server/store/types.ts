@@ -1,6 +1,6 @@
-import type { SessionInput } from '../core/validate.ts'
+import type { SessionInput, StagingCommitMode } from '../core/validate.ts'
 
-export type { SessionInput }
+export type { SessionInput, StagingCommitMode }
 
 /** 与前端 SessionSummary 同构；服务端只回传列表需要的元信息。 */
 export type SessionSummary = {
@@ -55,7 +55,7 @@ export type ChatStore = {
   writeStagingFile(file: FileInput): Promise<void>
   updateStagingFileTypes(types: ReadonlyMap<string, string>): Promise<void>
   clearStaging(): Promise<void>
-  commitStaging(): Promise<SessionSummary[]>
+  commitStaging(mode: StagingCommitMode): Promise<SessionSummary[]>
   /** 释放资源；D1 侧无所事事 */
   close(): Promise<void>
 }

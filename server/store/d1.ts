@@ -1,5 +1,12 @@
 import { retypeSessionJson } from '../core/validate.ts'
-import type { ChatStore, FileInput, SessionInput, SessionSummary, StoredFileBody } from './types.ts'
+import type {
+  ChatStore,
+  FileInput,
+  SessionInput,
+  SessionSummary,
+  StagingCommitMode,
+  StoredFileBody,
+} from './types.ts'
 
 /**
  * D1 与 R2 的最小结构化类型。这里刻意不依赖 @cloudflare/workers-types：
@@ -263,15 +270,35 @@ export class D1ChatStore implements ChatStore {
   }
 
   /**
-   * 用暂存内容整体替换正式数据。附件字节在 R2、key 与暂存共用，
-   * 所以这里只需要搬引用关系；被替换掉的旧附件随后从 R2 删除。
+   * 搬运暂存内容：
+   * - replace：清空正式表后整体替换；附件字节在 R2、key 与暂存共用，只需换引用关系，
+   *   被替换掉的旧附件随后从 R2 删除。
+   * - append：直接并入现有数据，一个 batch 原子完成。会话用普通 INSERT，主键撞车会让
+   *   整个 batch 失败，不会覆盖本地对话；附件按主键覆盖，同一份原件重复导入时内容一致。
    */
-  async commitStaging(): Promise<SessionSummary[]> {
+  async commitStaging(mode: StagingCommitMode): Promise<SessionSummary[]> {
     const summaries = await this.db
       .prepare(
         'SELECT id, title, created_at AS createdAt, updated_at AS updatedAt FROM staging_sessions ORDER BY updated_at DESC'
       )
       .all<SessionSummary>()
+    if (mode === 'append') {
+      await this.db.batch([
+        this.db.prepare(
+          'INSERT INTO sessions (id, title, created_at, updated_at, data) SELECT id, title, created_at, updated_at, data FROM staging_sessions'
+        ),
+        this.db.prepare(
+          'INSERT INTO session_files (session_id, file_id) SELECT session_id, file_id FROM staging_session_files'
+        ),
+        this.db.prepare(
+          'INSERT OR REPLACE INTO files (id, mime_type, size) SELECT id, mime_type, size FROM staging_files'
+        ),
+        this.db.prepare('DELETE FROM staging_session_files'),
+        this.db.prepare('DELETE FROM staging_sessions'),
+        this.db.prepare('DELETE FROM staging_files'),
+      ])
+      return summaries.results
+    }
     const stale = await this.db
       .prepare('SELECT id FROM files WHERE id NOT IN (SELECT id FROM staging_files)')
       .all<{ id: string }>()

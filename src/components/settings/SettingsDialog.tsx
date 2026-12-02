@@ -3,20 +3,12 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   IconDarkOutline16,
   IconDataOutline16,
-  IconDownloadOutline16,
   IconFollowsystemOutline16,
   IconLightOutline16,
   IconLinkOutline16,
-  IconLoadingOutline16,
   IconSettingsOutline16,
-  IconUploadOutline14,
 } from '../base/icons.js'
-import {
-  BackupError,
-  clearHistory,
-  exportHistory,
-  importHistory,
-} from '../../services/chat/backup.js'
+import { clearHistory } from '../../services/chat/backup.js'
 import { getStorageInfo, type StorageInfo } from '../../services/chat/db.js'
 import { useChatStore } from '../../services/chat/store.js'
 import { refreshBalance, useBalance } from '../../services/balance.js'
@@ -31,13 +23,20 @@ import {
   useSettings,
   type ThemePreference,
 } from '../../services/settings.js'
-import { useTranslate, type TranslationKey, type TranslationMessage } from '../../i18n/index.js'
+import { useTranslate, type TranslationKey } from '../../i18n/index.js'
 import { Button } from '../base/Button.js'
 import { Modal } from '../base/Modal.js'
 import { Select } from '../base/Select.js'
 import { showToast } from '../base/toastState.js'
 import { ProviderSettings } from './ProviderSettings.js'
 import { closeSettings, useSettingsDialog, type SettingsSection } from './settingsDialogState.js'
+import {
+  ExportHistoryCell,
+  ImportHistoryCell,
+  ImportHistoryDialog,
+  useHistoryImport,
+} from './HistorySessions.js'
+import { SettingCell } from './SettingCell.js'
 import styles from './Settings.module.css'
 
 /**
@@ -118,8 +117,8 @@ const SettingsContent = ({
             <>
               <StorageSetting />
               <BalanceSetting />
-              <ImportHistory historyImport={historyImport} disabled={historyBusy} />
-              <ExportHistory disabled={historyBusy} />
+              <ImportHistoryCell historyImport={historyImport} disabled={historyBusy} />
+              <ExportHistoryCell disabled={historyBusy} />
               <SettingCell
                 label={t('deleteAllSessions')}
                 status={null}
@@ -140,7 +139,7 @@ const SettingsContent = ({
           <div className={styles.version}>Aris Chat v{__APP_VERSION__}</div>
         </div>
       </Modal>
-      {historyImport.file ? <ImportConfirm historyImport={historyImport} /> : null}
+      {historyImport.file ? <ImportHistoryDialog historyImport={historyImport} /> : null}
       {historyDelete.opened ? <DeleteAllConfirm historyDelete={historyDelete} /> : null}
     </>
   )
@@ -328,34 +327,6 @@ const TtsVoiceSetting = () => {
   )
 }
 
-/** 覆盖导入的二次确认，叠在设置弹窗上 */
-const ImportConfirm = ({
-  historyImport,
-}: {
-  historyImport: ReturnType<typeof useHistoryImport>
-}) => {
-  const t = useTranslate()
-  return (
-    <Modal
-      title={t('historyImportConfirmTitle')}
-      className={styles.importConfirm}
-      onClose={historyImport.cancel}
-      footer={
-        <>
-          <Button variant="outlined" size="m" autoFocus onClick={historyImport.cancel}>
-            {t('cancel')}
-          </Button>
-          <Button variant="dangerOutlined" size="m" onClick={() => void historyImport.confirm()}>
-            {t('historyImportConfirm')}
-          </Button>
-        </>
-      }
-    >
-      <div className={styles.importConfirmText}>{t('historyImportConfirmDescription')}</div>
-    </Modal>
-  )
-}
-
 const themeOptions: { value: ThemePreference; label: TranslationKey; icon: ReactNode }[] = [
   {
     value: 'light',
@@ -403,57 +374,6 @@ const ThemeSetting = () => {
           </button>
         ))}
       </div>
-    </div>
-  )
-}
-
-/** `reason` 为失败原因的文案 key，展示时按当前语言翻译后填入 `message` 参数。 */
-type Status = (TranslationMessage & { error?: boolean; reason?: TranslationKey }) | null
-
-/** 导出失败附带原因：预期的错误用对应文案作原因，其他错误用错误信息。 */
-const errorStatus = (key: TranslationKey, error: unknown): Status => ({
-  key,
-  ...(error instanceof BackupError
-    ? { reason: error.key }
-    : { params: { message: error instanceof Error ? error.message : String(error) } }),
-  error: true,
-})
-
-const SettingCell = ({
-  label,
-  description,
-  descriptionError,
-  status,
-  action,
-  className,
-}: {
-  label: string
-  description?: string
-  /** 描述文案本身是错误提示（余额查询失败等），按错误色展示 */
-  descriptionError?: boolean
-  status: Status
-  action: ReactNode
-  className?: string
-}) => {
-  const t = useTranslate()
-  return (
-    <div className={clsx(styles.cell, styles.row, className)}>
-      <div className={styles.text}>
-        <div className={styles.label}>{label}</div>
-        {status || description ? (
-          <div
-            className={clsx(
-              styles.description,
-              (status?.error || descriptionError) && styles.error
-            )}
-          >
-            {status
-              ? t(status.key, status.reason ? { message: t(status.reason) } : status.params)
-              : description}
-          </div>
-        ) : null}
-      </div>
-      {action}
     </div>
   )
 }
@@ -528,173 +448,6 @@ const BalanceSetting = () => {
             {t('balanceRefresh')}
           </Button>
         </div>
-      }
-    />
-  )
-}
-
-/** 选文件后先提示覆盖；确认后才检查文件并执行导入，任何错误都提示导入失败。 */
-const useHistoryImport = () => {
-  const [file, setFile] = useState<File | null>(null)
-  const [progress, setProgress] = useState<{ processed: number; total?: number } | null>(null)
-  const [status, setStatus] = useState<Status>(null)
-  const importing = useRef(false)
-
-  const confirm = async () => {
-    if (!file || importing.current) {
-      return
-    }
-    importing.current = true
-    setFile(null)
-    setProgress({ processed: 0 })
-    setStatus(null)
-    try {
-      const count = await importHistory(file, (processed, total) =>
-        setProgress({ processed, total })
-      )
-      setStatus({ key: count === 1 ? 'historyImportedOne' : 'historyImported', params: { count } })
-    } catch {
-      setStatus({ key: 'historyImportFailed', error: true })
-    } finally {
-      importing.current = false
-      setProgress(null)
-    }
-  }
-
-  return {
-    file,
-    busy: progress !== null,
-    progress,
-    status,
-    select: setFile,
-    cancel: () => setFile(null),
-    dismiss: () => {
-      setFile(null)
-      setStatus(null)
-    },
-    confirm,
-  }
-}
-
-/** 导入 = 覆盖：用选中文件替换本地全部会话与附件。 */
-const ImportHistory = ({
-  historyImport,
-  disabled,
-}: {
-  historyImport: ReturnType<typeof useHistoryImport>
-  disabled: boolean
-}) => {
-  const t = useTranslate()
-  const inputRef = useRef<HTMLInputElement>(null)
-  const { progress } = historyImport
-
-  return (
-    <SettingCell
-      className={progress ? styles.importing : undefined}
-      label={t('historyImport')}
-      description={t('historyImportDescription')}
-      status={historyImport.status}
-      action={
-        <>
-          <Button
-            variant="outlined"
-            size="m"
-            className={clsx(styles.cellButton, styles.uploadButton)}
-            aria-busy={historyImport.busy}
-            aria-label={historyImport.busy ? t('historyImport') : undefined}
-            disabled={disabled}
-            onClick={() => inputRef.current?.click()}
-          >
-            {progress ? (
-              <IconLoadingOutline16 />
-            ) : (
-              <>
-                <IconUploadOutline14 />
-                {t('upload')}
-              </>
-            )}
-          </Button>
-          <input
-            ref={inputRef}
-            type="file"
-            accept=".zip,application/zip,application/x-zip-compressed"
-            hidden
-            onChange={(event) => {
-              const file = event.target.files?.[0]
-              event.target.value = ''
-              if (file) {
-                historyImport.select(file)
-              }
-            }}
-          />
-          {progress?.total !== undefined && (
-            <div className={styles.importProgress}>
-              <div
-                className={styles.importTrack}
-                role="progressbar"
-                aria-label={t('historyImport')}
-                aria-valuemin={0}
-                aria-valuemax={progress.total}
-                aria-valuenow={progress.processed}
-              >
-                <span
-                  style={{
-                    width: `${progress.total ? (progress.processed / progress.total) * 100 : 0}%`,
-                  }}
-                />
-              </div>
-              <span>
-                {progress.processed} / {progress.total}
-              </span>
-            </div>
-          )}
-        </>
-      }
-    />
-  )
-}
-
-/** 将全部会话及图片导出为 ZIP 文件并下载 */
-const ExportHistory = ({ disabled }: { disabled: boolean }) => {
-  const t = useTranslate()
-  const empty = useChatStore((state) => state.sessions.length === 0)
-  const [busy, setBusy] = useState(false)
-  const [status, setStatus] = useState<Status>(null)
-
-  const onExport = async () => {
-    setBusy(true)
-    setStatus(null)
-    try {
-      const { name, blob } = await exportHistory()
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = name
-      link.click()
-      setTimeout(() => URL.revokeObjectURL(url), 10_000)
-    } catch (error) {
-      setStatus(errorStatus('historyExportFailed', error))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <SettingCell
-      label={t('exportAllLabel')}
-      description={t('historyExportDescription')}
-      status={status}
-      action={
-        <Button
-          variant="outlined"
-          size="m"
-          className={styles.cellButton}
-          disabled={disabled || busy || empty}
-          onClick={() => void onExport()}
-        >
-          <IconDownloadOutline16 />
-          {t('exportAllDownload')}
-        </Button>
       }
     />
   )

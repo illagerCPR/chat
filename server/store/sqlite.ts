@@ -3,7 +3,14 @@ import path from 'node:path'
 import { DatabaseSync, type StatementSync } from 'node:sqlite'
 import { bytesToStream } from '../core/http.ts'
 import { retypeSessionJson } from '../core/validate.ts'
-import type { ChatStore, FileInput, SessionInput, SessionSummary, StoredFileBody } from './types.ts'
+import type {
+  ChatStore,
+  FileInput,
+  SessionInput,
+  SessionSummary,
+  StagingCommitMode,
+  StoredFileBody,
+} from './types.ts'
 
 /** 当前表结构版本；改动 schema 时递增并补迁移步骤。 */
 const SCHEMA_VERSION = 1
@@ -315,15 +322,19 @@ export class SqliteChatStore implements ChatStore {
   }
 
   /**
-   * 用暂存内容整体替换正式数据：删、搬、清暂存在同一个事务里，
-   * 任何一步失败都回滚，原有会话保持可用。
+   * 搬运暂存内容，删、搬、清暂存在同一个事务里，任何一步失败都回滚：
+   * - replace：先清空正式表再灌入，用暂存整体替换现有会话；
+   * - append：直接并入现有数据。会话用普通 INSERT，主键撞上已有记录就整体回滚，
+   *   绝不覆盖本地对话；附件按主键覆盖，同一份原件重复导入时内容一致。
    */
-  async commitStaging(): Promise<SessionSummary[]> {
+  async commitStaging(mode: StagingCommitMode): Promise<SessionSummary[]> {
     const summaries = this.stmts.listStagingSummaries.all() as SessionSummary[]
     this.transaction(() => {
-      this.db.exec('DELETE FROM session_files')
-      this.db.exec('DELETE FROM sessions')
-      this.db.exec('DELETE FROM files')
+      if (mode === 'replace') {
+        this.db.exec('DELETE FROM session_files')
+        this.db.exec('DELETE FROM sessions')
+        this.db.exec('DELETE FROM files')
+      }
       this.db.exec(
         'INSERT INTO sessions (id, title, created_at, updated_at, data) SELECT id, title, created_at, updated_at, data FROM staging_sessions'
       )
@@ -331,7 +342,7 @@ export class SqliteChatStore implements ChatStore {
         'INSERT INTO session_files (session_id, file_id) SELECT session_id, file_id FROM staging_session_files'
       )
       this.db.exec(
-        'INSERT INTO files (id, mime_type, size, data) SELECT id, mime_type, size, data FROM staging_files'
+        'INSERT OR REPLACE INTO files (id, mime_type, size, data) SELECT id, mime_type, size, data FROM staging_files'
       )
       this.stmts.clearStagingSessionFiles.run()
       this.stmts.clearStagingSessions.run()

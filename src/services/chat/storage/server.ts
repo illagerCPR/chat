@@ -201,8 +201,9 @@ export const serverStorage: Storage = {
     })
   },
 
-  commitStaging: async () => {
-    const response = await send('staging/commit', { method: 'POST' })
+  commitStaging: async (mode) => {
+    const path = mode === 'append' ? 'staging/commit?mode=append' : 'staging/commit'
+    const response = await send(path, { method: 'POST' })
     const payload = (await response.json()) as { sessions?: unknown }
     return Array.isArray(payload.sessions) ? (payload.sessions as SessionSummary[]) : []
   },
