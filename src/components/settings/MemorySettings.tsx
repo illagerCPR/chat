@@ -27,6 +27,7 @@ import type { MemoryKind } from '../../services/memory/index.js'
 import { Button } from '../base/Button.js'
 import { Modal } from '../base/Modal.js'
 import { Select } from '../base/Select.js'
+import { saveFile } from '../../services/native.js'
 import { showToast } from '../base/toastState.js'
 import { SettingCell } from './SettingCell.js'
 import styles from './Settings.module.css'
@@ -226,12 +227,9 @@ export const MemorySettings = () => {
     if (!data) {
       return
     }
-    const url = URL.createObjectURL(data.blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = data.name
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(url), 10_000)
+    void saveFile(data.name, data.blob).catch(() => {
+      showToast({ key: 'memoryExportFailed', type: 'error' })
+    })
   }
 
   const onImportFile = async (event: ChangeEvent<HTMLInputElement>) => {

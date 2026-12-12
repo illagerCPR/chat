@@ -310,6 +310,7 @@ export const zh = {
   memoryClear: '清空记忆',
   memoryClearTitle: '清空全部记忆',
   memoryClearContent: '将删除用户画像与全部记忆条目，且不可恢复。确认清空吗？',
+  memoryExportFailed: '导出记忆失败，请重试',
   memoryRegenerateProfile: '重新生成画像',
   memoryRegenerateFailed: '生成画像失败，请稍后重试',
   memoryReanalyze: '重新分析历史会话',
