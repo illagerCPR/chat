@@ -1,16 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="Aris Chat">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0.35" y2="1">
+    <linearGradient id="bg" x1="0.1" y1="0" x2="0.85" y2="1">
       <stop offset="0" stop-color="#5B7BFF" />
-      <stop offset="1" stop-color="#2B3FC4" />
+      <stop offset="1" stop-color="#27359F" />
     </linearGradient>
   </defs>
-  <rect width="32" height="32" rx="7.5" fill="url(#bg)" />
-  <path
-    d="M16 4.4 L17.75 11.25 L24.6 13 L17.75 14.75 L16 21.6 L14.25 14.75 L7.4 13 L14.25 11.25 Z"
-    fill="#ffffff"
-  />
-  <circle cx="10.2" cy="26.3" r="1.45" fill="#ffffff" opacity="0.95" />
-  <circle cx="16" cy="26.3" r="1.45" fill="#ffffff" opacity="0.68" />
-  <circle cx="21.8" cy="26.3" r="1.45" fill="#ffffff" opacity="0.42" />
+  <rect width="32" height="32" rx="7.7" fill="url(#bg)" />
+  <!-- 对话气泡与星芒按 108 画布绘制后缩放到 32；1.5 倍让图形在无遮罩的旧版图标里占满 -->
+  <g transform="scale(0.2962963)">
+    <g transform="translate(54 54) scale(1.5) translate(-54 -54)">
+      <path
+        d="M43 32 H65 A13 13 0 0 1 78 45 V51 A13 13 0 0 1 65 64 H50 L38 76 V64 H43 A13 13 0 0 1 30 51 V45 A13 13 0 0 1 43 32 Z M54 40 L56.8 46.8 L63.5 48.5 L56.8 50.2 L54 57 L51.2 50.2 L44.5 48.5 L51.2 46.8 Z"
+        fill="#ffffff"
+        fill-rule="evenodd"
+      />
+    </g>
+  </g>
 </svg>

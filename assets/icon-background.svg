@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
+  <!-- Android 自适应图标背景层：108dp 满幅，由启动器裁切成圆形/方形 -->
+  <defs>
+    <linearGradient id="bg" x1="0.1" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#5B7BFF" />
+      <stop offset="1" stop-color="#27359F" />
+    </linearGradient>
+  </defs>
+  <rect width="108" height="108" fill="url(#bg)" />
+</svg>
