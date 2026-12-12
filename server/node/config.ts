@@ -53,6 +53,8 @@ export const loadConfig = (): ServerConfig => {
     limits: {
       maxSessionBytes: intFromEnv('CHAT_MAX_SESSION_MB', DEFAULT_MAX_SESSION_MB) * MB,
       maxFileBytes: intFromEnv('CHAT_MAX_FILE_MB', DEFAULT_MAX_FILE_MB) * MB,
+      // 记忆文档由前端限制在 256 KB 以内，这里留一倍余量
+      maxMemoryBytes: intFromEnv('CHAT_MAX_MEMORY_KB', 512) * 1024,
     },
   }
 }

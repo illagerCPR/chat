@@ -39,4 +39,11 @@ export type Storage = {
     sessionIds: ReadonlySet<string>
   ): Promise<void>
   commitStaging(mode: StagingCommitMode): Promise<SessionSummary[]>
+  /**
+   * 用户记忆文档：整份 JSON（结构由 services/memory 规范化），没有时为 undefined。
+   * 存储层只负责原样存取，不解析内容。
+   */
+  loadMemory(): Promise<unknown | undefined>
+  saveMemory(memory: unknown): Promise<void>
+  deleteMemory(): Promise<void>
 }

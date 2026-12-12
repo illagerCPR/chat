@@ -13,16 +13,26 @@ import type {
 } from './types.ts'
 
 /** 当前表结构版本；改动 schema 时递增并补迁移步骤。 */
-const SCHEMA_VERSION = 1
+const SCHEMA_VERSION = 2
 
 /**
  * 会话正文按整份 JSON 保存：前端一次读写整个会话（含消息树），
  * 拆字段只会让写入和分支关系更难维护。列表需要的元信息单独成列。
  *
- * 与 migrations/0001_init.sql 必须保持一致：那份给 Cloudflare D1 用，
+ * 与 migrations/0001_init.sql、0002_memory.sql 必须保持一致：那两份给 Cloudflare D1 用，
  * 这份给自托管的 node:sqlite 用，两边只有 PRAGMA 与版本表不同。
  */
-const SCHEMA = `
+const MEMORY_SCHEMA = `
+-- 用户记忆：单行整份 JSON（id 固定 default），与 D1 的 0002_memory.sql 对应
+CREATE TABLE IF NOT EXISTS memory (
+  id TEXT PRIMARY KEY,
+  data TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+`
+
+const SCHEMA =
+  `
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY,
   title TEXT NOT NULL,
@@ -69,7 +79,7 @@ CREATE TABLE IF NOT EXISTS staging_session_files (
   file_id TEXT NOT NULL,
   PRIMARY KEY (session_id, file_id)
 );
-`
+` + MEMORY_SCHEMA
 
 const migrate = (db: DatabaseSync): void => {
   const row = db.prepare('PRAGMA user_version').get() as { user_version?: number } | undefined
@@ -82,8 +92,8 @@ const migrate = (db: DatabaseSync): void => {
   if (current === SCHEMA_VERSION) {
     return
   }
-  // 建表语句全部带 IF NOT EXISTS，从 0 升到 1 与重复执行都安全。
-  db.exec(SCHEMA)
+  // 建表语句全部带 IF NOT EXISTS：新库直接建全量，旧库只补新增的表。
+  db.exec(current === 0 ? SCHEMA : MEMORY_SCHEMA)
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`)
 }
 
@@ -122,6 +132,9 @@ type Statements = {
   clearStagingSessions: StatementSync
   clearStagingFiles: StatementSync
   clearStagingSessionFiles: StatementSync
+  readMemory: StatementSync
+  writeMemory: StatementSync
+  deleteMemory: StatementSync
 }
 
 /**
@@ -193,6 +206,12 @@ export class SqliteChatStore implements ChatStore {
       clearStagingSessions: prepare('DELETE FROM staging_sessions'),
       clearStagingFiles: prepare('DELETE FROM staging_files'),
       clearStagingSessionFiles: prepare('DELETE FROM staging_session_files'),
+      readMemory: prepare("SELECT data FROM memory WHERE id = 'default'"),
+      writeMemory: prepare(
+        `INSERT INTO memory (id, data, updated_at) VALUES ('default', ?, ?)
+         ON CONFLICT (id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`
+      ),
+      deleteMemory: prepare("DELETE FROM memory WHERE id = 'default'"),
     }
   }
 
@@ -354,5 +373,19 @@ export class SqliteChatStore implements ChatStore {
 
   async close(): Promise<void> {
     this.db.close()
+  }
+
+  async readMemory(): Promise<string | null> {
+    const row = this.stmts.readMemory.get() as { data?: string } | undefined
+    return row?.data ?? null
+  }
+
+  async writeMemory(json: string): Promise<void> {
+    this.stmts.writeMemory.run(json, Date.now())
+  }
+
+  async deleteMemory(): Promise<void> {
+    this.stmts.deleteMemory.run()
+    this.reclaim()
   }
 }

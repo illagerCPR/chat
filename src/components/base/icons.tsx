@@ -298,6 +298,27 @@ export const IconThinkOutline14 = () => (
   </svg>
 )
 
+/** 记忆：便签轮廓 + 三行内容 */
+export const IconMemoryOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <rect
+      x="2.6"
+      y="2.6"
+      width="10.8"
+      height="10.8"
+      rx="2.6"
+      stroke="currentColor"
+      strokeWidth="1.3"
+    />
+    <path
+      d="M5.3 6.15h5.4M5.3 8.2h5.4M5.3 10.25h3.3"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      strokeLinecap="round"
+    />
+  </svg>
+)
+
 export const IconThinkOutline16 = () => (
   <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
     <path

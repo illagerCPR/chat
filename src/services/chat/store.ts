@@ -31,6 +31,11 @@ import {
   prepareDraftMessage,
 } from './drafts.js'
 import { createLatestReminder } from './latestReminder.js'
+import {
+  buildMemoryRequestContext,
+  isAutoExtractEnabled,
+  runMemoryExtraction,
+} from '../memory/index.js'
 import { notifyOfficialSearchFailed, runOfficialSearch } from './officialSearch.js'
 import { createOpenAiRequest } from './openaiRequest.js'
 import {
@@ -78,27 +83,31 @@ const ANTHROPIC_MAX_TOKENS = 8192
 const ANTHROPIC_THINKING_BUDGET = 2048
 
 /**
- * 系统提示词与官方检索的上下文合成一段 system：部分网关只认一条，用空行分隔更像同一段说明。
+ * 系统提示词、记忆与官方检索的上下文合成一段 system：部分网关只认一条，用空行分隔更像同一段说明。
+ * 顺序固定为「用户提示词 → 长期记忆 → 本轮检索结果」，记忆在前、检索在后，便于模型优先看本轮资料。
  * 用户把提示词清空时这里为空，请求里就不带 system。
  */
-const mergeSystem = (provider: Provider, context?: string): string =>
-  [resolveSystemPrompt(provider), context ?? ''].filter((part) => part !== '').join('\n\n')
+const mergeSystem = (provider: Provider, memory?: string, context?: string): string =>
+  [resolveSystemPrompt(provider), memory ?? '', context ?? '']
+    .filter((part) => part !== '')
+    .join('\n\n')
 
 /**
  * 按提供商能力与端点形态拼请求体：不支持的能力对应的扩展字段整个省略，避免严格校验的网关直接报错。
  * - DeepSeek 形态：系统提示词、自动标题、安全审核与 server tools 都是定制字段；
- * - 标准 Anthropic 形态：只发文档要求的字段，系统提示词与联网检索的结果一起以 system 注入。
+ * - 标准 Anthropic 形态：只发文档要求的字段，系统提示词、记忆与联网检索的结果一起以 system 注入。
  */
 const createRequestBody = (
   provider: Provider,
   initial: AssistantMessage,
   messages: MessageParam[],
   withTitle: boolean,
-  context?: string
+  context?: string,
+  memoryContext?: string
 ): CreateMessageRequest => {
   const capabilities = getCapabilities(provider)
   const model = initial.model ?? provider.model
-  const system = mergeSystem(provider, context)
+  const system = mergeSystem(provider, memoryContext, context)
   if (getProviderShape(provider) === 'anthropic') {
     return {
       model,
@@ -474,6 +483,8 @@ export const replaceHistory = async (write: () => Promise<unknown>): Promise<num
     for (const controller of Object.values(get().streaming)) {
       controller.abort()
     }
+    // 在途的记忆整理基于旧会话内容，替换历史时一并中止
+    abortMemoryTasks()
     // 已开始的单条删除先同步到内存，避免本次替换失败后列表残留已被删除的记录。
     await Promise.all(deletionTasks)
     historyEpoch += 1
@@ -641,6 +652,7 @@ const removeSessionData = async (id: string): Promise<boolean> => {
     getStreamController(id)?.abort()
     titleTasks.get(id)?.abort()
     titleTasks.delete(id)
+    abortMemoryTasks(id)
     // 等本会话的流收尾，避免删除之后又被收尾保存写回来。
     await waitForIdle(id)
     if (epoch !== historyEpoch) {
@@ -1214,6 +1226,66 @@ const scheduleAutoTitle = (
 }
 
 /**
+ * 回答结束后整理记忆：后台跑一次轻量请求，结果写回文档并记在回答上。
+ * 用本轮实际使用的提供商；失败静默（首次轻提示），不打断对话，也不阻塞下一次发送。
+ */
+const memoryTasks = new Map<string, { sessionId: string; controller: AbortController }>()
+
+const abortMemoryTasks = (sessionId?: string) => {
+  for (const [replyId, task] of memoryTasks) {
+    if (sessionId === undefined || task.sessionId === sessionId) {
+      task.controller.abort()
+      memoryTasks.delete(replyId)
+    }
+  }
+}
+
+const scheduleMemoryExtraction = (
+  sessionId: string,
+  reply: AssistantMessage,
+  request: Request,
+  provider: Provider
+) => {
+  if (!isAutoExtractEnabled() || reply.status !== 'done' || reply.stopReason === 'refusal') {
+    return
+  }
+  const answer = getReplyText(reply)
+  if (answer.trim() === '' || request.question.content.trim() === '') {
+    return
+  }
+  memoryTasks.get(reply.id)?.controller.abort()
+  const controller = new AbortController()
+  memoryTasks.set(reply.id, { sessionId, controller })
+  void runMemoryExtraction({
+    provider,
+    sessionId,
+    sessionTitle: getSession(sessionId)?.title ?? '',
+    question: request.question.content,
+    answer,
+    signal: controller.signal,
+  })
+    .then((write) => {
+      if (!write || controller.signal.aborted) {
+        return
+      }
+      const target = getSession(sessionId)?.messages.find((message) => message.id === reply.id)
+      if (!target || target.role !== 'assistant') {
+        return
+      }
+      updateReply(sessionId, { ...target, memoryWrite: write })
+      persist(sessionId)
+    })
+    .catch(() => {
+      // 整理是附加动作，失败不影响对话；错误已在记忆服务里记为轻提示
+    })
+    .finally(() => {
+      if (memoryTasks.get(reply.id)?.controller === controller) {
+        memoryTasks.delete(reply.id)
+      }
+    })
+}
+
+/**
  * 请求并消费流：先补齐附件的 serverId，再发请求；流式增量按动画帧刷新内存，完成、失败或停止后落盘。
  * 补传失败时回复记为 upload 错误，可重试。
  * 服务端判定 file_id 失效时重新补传后重发，退避重试且次数有上限，超过则按原始报错收尾。
@@ -1238,6 +1310,12 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
     updateReply(sessionId, reply)
   }
   streamFlushes.set(sessionId, flush)
+  // 记忆只取一次：本轮请求与重试共用同一份快照，历史回看时回答上也能对上是哪些条目
+  const memoryContext = buildMemoryRequestContext(request.question.content)
+  if (memoryContext) {
+    reply = { ...reply, memoryRead: { items: memoryContext.items } }
+    updateReply(sessionId, reply)
+  }
 
   try {
     for (let attempt = 0; ; attempt += 1) {
@@ -1273,7 +1351,12 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           }
           const body = await createOpenAiRequest(
             provider,
-            { history: prepared.history, question: prepared.question, context: searchContext },
+            {
+              history: prepared.history,
+              question: prepared.question,
+              context: searchContext,
+              memoryContext: memoryContext?.context,
+            },
             loadAttachmentBlob(sessionId),
             controller.signal
           )
@@ -1305,7 +1388,14 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           events = streamMessage(
             provider.baseUrl,
             provider.apiKey,
-            createRequestBody(provider, initial, messages, false, searchContext),
+            createRequestBody(
+              provider,
+              initial,
+              messages,
+              false,
+              searchContext,
+              memoryContext?.context
+            ),
             controller.signal
           )
         } else {
@@ -1319,7 +1409,14 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           events = streamMessage(
             provider.baseUrl,
             provider.apiKey,
-            createRequestBody(provider, initial, messages, titleRequests.has(controller)),
+            createRequestBody(
+              provider,
+              initial,
+              messages,
+              titleRequests.has(controller),
+              undefined,
+              memoryContext?.context
+            ),
             controller.signal
           )
         }
@@ -1406,6 +1503,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
     persist(sessionId)
     if (usedProvider) {
       scheduleAutoTitle(sessionId, usedProvider, request, reply)
+      scheduleMemoryExtraction(sessionId, reply, request, usedProvider)
     }
     // 一轮对话结束，余额可能已经变化；静默更新，不闪加载态也不报错
     void refreshBalance(true)

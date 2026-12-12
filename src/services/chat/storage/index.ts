@@ -11,6 +11,8 @@ export type StorageInfo = {
   backend?: 'sqlite' | 'd1'
   /** 仅 server 模式：服务端数据库所在目录，可能为空字符串 */
   dataDir?: string
+  /** 当前后端支持的可选功能；记忆功能要求包含 'memory' */
+  features: readonly string[]
 }
 
 type Resolved = {
@@ -24,10 +26,15 @@ let resolved: Promise<Resolved> | null = null
 const resolve = async (): Promise<Resolved> => {
   const server = await probeServer()
   if (server === null) {
-    return { info: { mode: 'indexeddb' }, storage: indexedDbStorage }
+    return { info: { mode: 'indexeddb', features: ['memory'] }, storage: indexedDbStorage }
   }
   return {
-    info: { mode: 'server', backend: server.backend, dataDir: server.dataDir },
+    info: {
+      mode: 'server',
+      backend: server.backend,
+      dataDir: server.dataDir,
+      features: server.features,
+    },
     storage: serverStorage,
   }
 }
@@ -75,6 +82,14 @@ export const updateStagingFileTypes = async (
 
 export const commitStaging = async (mode: StagingCommitMode): Promise<SessionSummary[]> =>
   (await getStorage()).commitStaging(mode)
+
+export const loadMemory = async (): Promise<unknown | undefined> =>
+  (await getStorage()).loadMemory()
+
+export const saveMemory = async (memory: unknown): Promise<void> =>
+  (await getStorage()).saveMemory(memory)
+
+export const deleteMemory = async (): Promise<void> => (await getStorage()).deleteMemory()
 
 /** 本地存储失败不打断对话，只在控制台留痕 */
 export const reportStorageError = (action: string) => (error: unknown) => {

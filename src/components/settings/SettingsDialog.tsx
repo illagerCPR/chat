@@ -6,6 +6,7 @@ import {
   IconFollowsystemOutline16,
   IconLightOutline16,
   IconLinkOutline16,
+  IconMemoryOutline16,
   IconSettingsOutline16,
 } from '../base/icons.js'
 import { clearHistory } from '../../services/chat/backup.js'
@@ -28,6 +29,7 @@ import { Button } from '../base/Button.js'
 import { Modal } from '../base/Modal.js'
 import { Select } from '../base/Select.js'
 import { showToast } from '../base/toastState.js'
+import { MemorySettings } from './MemorySettings.js'
 import { ProviderSettings } from './ProviderSettings.js'
 import { closeSettings, useSettingsDialog, type SettingsSection } from './settingsDialogState.js'
 import {
@@ -60,6 +62,7 @@ const sections: { value: SettingsSection; label: TranslationKey; icon: ReactNode
     label: 'settingDialogAsideProvidersOptionLabel',
     icon: <IconLinkOutline16 />,
   },
+  { value: 'memory', label: 'settingDialogAsideMemoryOptionLabel', icon: <IconMemoryOutline16 /> },
   { value: 'data', label: 'settingDialogAsideDataOptionLabel', icon: <IconDataOutline16 /> },
 ]
 
@@ -113,6 +116,8 @@ const SettingsContent = ({
             </>
           ) : section === 'providers' ? (
             <ProviderSettings />
+          ) : section === 'memory' ? (
+            <MemorySettings />
           ) : (
             <>
               <StorageSetting />

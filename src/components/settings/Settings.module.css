@@ -928,3 +928,172 @@
     cursor: default;
   }
 }
+
+/* ---------- 记忆 ---------- */
+
+.memoryCheckbox {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  cursor: pointer;
+
+  input {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--dsw-alias-brand-primary);
+    cursor: pointer;
+  }
+}
+
+.memoryBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 12px 0;
+  color: var(--dsw-alias-label-primary);
+}
+
+.memoryBlock + .memoryBlock {
+  box-shadow: inset 0 1px 0 0 var(--dsw-alias-border-l2-darkmode-thin);
+}
+
+.memoryBlockHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.memoryBlockHeader > .providerResetButton {
+  margin-left: auto;
+}
+
+.memoryBlockActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.memoryBlockActions > .description {
+  flex: 1 1 100%;
+}
+
+.memoryItems {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.memoryItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background-color: var(--dsw-specific-selector);
+}
+
+.memoryItemText {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.memoryItemContent {
+  flex: 1 1 100%;
+  font-size: 14px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+
+.memoryItemActions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+.memoryItemActions > button {
+  padding: 0 10px;
+}
+
+.memoryEnableDialog {
+  width: 480px;
+  max-height: calc(100dvh - 32px);
+}
+
+.memoryEditorDialog {
+  width: 420px;
+  max-height: calc(100dvh - 32px);
+}
+
+.memoryDialogText {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  line-height: 22px;
+
+  p {
+    margin: 0;
+  }
+}
+
+.memoryProgressText {
+  font-variant-numeric: tabular-nums;
+}
+
+.memoryProgressTrack {
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--dsw-static-neutral-bluish-150);
+
+  [data-ds-dark-theme] & {
+    background: var(--dsw-alias-label-dimmed);
+  }
+
+  > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--dsw-alias-brand-primary);
+    transition: width 0.3s var(--ds-ease-in-out);
+  }
+}
+
+.memoryEditor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  & > .providerTextarea {
+    margin-bottom: 4px;
+  }
+}
+
+@media not all and (min-width: 768px) {
+  .memoryItem {
+    flex-direction: column;
+  }
+
+  .memoryItemActions {
+    align-self: flex-end;
+  }
+
+  .memoryItemActions > button {
+    min-height: 36px;
+  }
+
+  .memoryEnableDialog,
+  .memoryEditorDialog {
+    width: 100%;
+  }
+}

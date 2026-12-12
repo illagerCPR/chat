@@ -20,6 +20,7 @@ import { ensureProviderReady } from '../components/settings/settingsDialogState.
 import { SettingsDialog } from '../components/settings/SettingsDialog.js'
 import { Toast } from '../components/base/Toast.js'
 import { showToast } from '../components/base/toastState.js'
+import { onMemoryNotice, loadMemory } from '../services/memory/index.js'
 import { onOfficialSearchNotice } from '../services/chat/officialSearch.js'
 import { onUploadNotice } from '../services/attachments.js'
 import { Button } from '../components/base/Button.js'
@@ -63,6 +64,8 @@ export const App = () => {
   useEffect(() => onUploadNotice(showToast), [])
   // 官方检索预取失败时轻提示：主请求照常发送，只是没有检索结果
   useEffect(() => onOfficialSearchNotice(showToast), [])
+  // 记忆整理失败不影响对话，只轻提示一次
+  useEffect(() => onMemoryNotice(showToast), [])
   useEffect(bindChatPersistence, [])
 
   // 切换提供商、改 Key 或改能力后重新查询余额；不支持余额的提供商不查询
@@ -83,6 +86,8 @@ export const App = () => {
 
   useEffect(() => {
     void initChat()
+    // 记忆与会话同库，初始化时一起读取；后端不支持时界面隐藏入口
+    void loadMemory()
     // 首次打开先在设置里输入 API Key
     ensureProviderReady()
   }, [])

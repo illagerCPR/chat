@@ -56,6 +56,13 @@ export type ChatStore = {
   updateStagingFileTypes(types: ReadonlyMap<string, string>): Promise<void>
   clearStaging(): Promise<void>
   commitStaging(mode: StagingCommitMode): Promise<SessionSummary[]>
+  /**
+   * 用户记忆文档（整份 JSON，null 表示没有）。与会话同库同生命周期：
+   * 静态部署在 IndexedDB，自托管在 SQLite，Cloudflare 在 D1。
+   */
+  readMemory(): Promise<string | null>
+  writeMemory(json: string): Promise<void>
+  deleteMemory(): Promise<void>
   /** 释放资源；D1 侧无所事事 */
   close(): Promise<void>
 }

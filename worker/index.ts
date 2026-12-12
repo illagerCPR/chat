@@ -51,6 +51,8 @@ export default {
       limits: {
         maxSessionBytes: positiveNumber(env.CHAT_MAX_SESSION_MB, 1.9) * MB,
         maxFileBytes: positiveNumber(env.CHAT_MAX_FILE_MB, 25) * MB,
+        // 记忆文档由前端限制在 256 KB 以内，这里留一倍余量
+        maxMemoryBytes: 512 * 1024,
       },
       storage: { backend: 'd1', dataDir: '' },
     })
