@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
+  <!-- Android 自适应图标前景层：108dp 画布，图形收在 66dp 安全区内 -->
+  <path
+    fill="#ffffff"
+    fill-rule="evenodd"
+    d="M43 32 H65 A13 13 0 0 1 78 45 V51 A13 13 0 0 1 65 64 H50 L38 76 V64 H43 A13 13 0 0 1 30 51 V45 A13 13 0 0 1 43 32 Z M54 40 L56.8 46.8 L63.5 48.5 L56.8 50.2 L54 57 L51.2 50.2 L44.5 48.5 L51.2 46.8 Z"
+  />
+</svg>

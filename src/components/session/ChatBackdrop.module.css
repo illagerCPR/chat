@@ -1,0 +1,10 @@
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  pointer-events: none;
+  transition: opacity 0.2s var(--ds-ease-in-out);
+}

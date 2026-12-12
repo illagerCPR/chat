@@ -283,6 +283,19 @@ export const IconStopFill16 = () => (
   </svg>
 )
 
+/** 个人资料：头像轮廓 + 肩线 */
+export const IconUserOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <circle cx="8" cy="5.3" r="2.7" stroke="currentColor" strokeWidth="1.3" />
+    <path
+      d="M2.9 13.3c.6-2.25 2.6-3.6 5.1-3.6s4.5 1.35 5.1 3.6"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      strokeLinecap="round"
+    />
+  </svg>
+)
+
 export const IconThinkOutline14 = () => (
   <svg width={14} height={14} viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
     <path

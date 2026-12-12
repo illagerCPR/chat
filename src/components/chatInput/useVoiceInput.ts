@@ -21,6 +21,10 @@ const describeRecordingError = (error: unknown): TranslationMessage => {
     if (error.name === 'NotFoundError') {
       return { key: 'voiceInputNoDevice' }
     }
+    // 麦克风被其它应用占用、或系统无法启动采集
+    if (error.name === 'NotReadableError') {
+      return { key: 'voiceInputBusy' }
+    }
   }
   return { key: 'voiceInputFailed' }
 }
