@@ -51,11 +51,12 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
 
-      # Capacitor 9 模板固定 compileSdk/targetSdk 37 与 buildTools 37.0.0
+      # Capacitor 9 模板固定 compileSdk/targetSdk 37 与 buildTools 37.0.0。
+      # SDK 的 platform 包按带小版本的名字发布（platforms;android-37.0），裸 android-37 不存在。
       - name: Install Android SDK packages
         run: |
-          yes | sdkmanager --licenses > /dev/null
-          sdkmanager --install "platforms;android-37" "build-tools;37.0.0" "platform-tools"
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager --install "platforms;android-37.0" "build-tools;37.0.0" "platform-tools"
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
