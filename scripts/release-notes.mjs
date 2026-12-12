@@ -21,7 +21,12 @@ const outIndex = rest.indexOf('--out')
 const outFile = outIndex >= 0 ? rest[outIndex + 1] : null
 
 const git = (...args) =>
-  execFileSync('git', args, { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }).trim()
+  execFileSync('git', args, {
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024,
+    // 推断上一个 tag 时缺 tag 会抛错，stderr 不必打到流水线日志里
+    stdio: ['ignore', 'pipe', 'ignore'],
+  }).trim()
 
 const repositoryUrl = () => {
   const remote = git('remote', 'get-url', 'origin')
