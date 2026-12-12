@@ -3,10 +3,13 @@ import { toSessionSummary, type Session, type SessionSummary } from '../types.js
 import type { Storage, StoredFile } from './types.js'
 
 /** IndexedDB 存储结构版本；新增或调整存储、索引时递增。 */
-const DB_VERSION = 11
+const DB_VERSION = 12
 
 /** 文件引用留在摘要中，删除会话时通过索引判断原件是否仍被引用。 */
 type StoredSessionSummary = SessionSummary & { fileIds: string[] }
+
+/** 记忆文档整份存一条，id 固定为 default。 */
+type StoredMemory = { id: string; data: unknown }
 
 interface ChatDB extends DBSchema {
   /** 当前使用的会话，界面读写都在这里 */
@@ -24,6 +27,8 @@ interface ChatDB extends DBSchema {
    */
   sessionsStaging: { key: string; value: Session }
   filesStaging: { key: string; value: StoredFile }
+  /** 用户记忆（单条，id = default） */
+  memory: { key: string; value: StoredMemory }
 }
 
 let dbPromise: Promise<IDBPDatabase<ChatDB>> | null = null
@@ -52,7 +57,13 @@ const getDB = () =>
   (dbPromise ??= openDB<ChatDB>('chat-demo', DB_VERSION, {
     upgrade(db, _oldVersion, _newVersion, tx) {
       // 初始化当前格式需要的存储与索引，不迁移旧消息。
-      for (const name of ['sessions', 'files', 'sessionsStaging', 'filesStaging'] as const) {
+      for (const name of [
+        'sessions',
+        'files',
+        'sessionsStaging',
+        'filesStaging',
+        'memory',
+      ] as const) {
         if (!db.objectStoreNames.contains(name)) {
           db.createObjectStore(name, { keyPath: 'id' })
         }
@@ -261,5 +272,15 @@ export const indexedDbStorage: Storage = {
     await Promise.all([move('sessionsStaging', 'sessions'), move('filesStaging', 'files'), tx.done])
     // 直接返回本次提交的列表，调用方无需在替换成功后再发起可能失败的读取。
     return summaries
+  },
+
+  loadMemory: async () => (await (await getDB()).get('memory', 'default'))?.data,
+
+  saveMemory: async (memory) => {
+    await (await getDB()).put('memory', { id: 'default', data: memory })
+  },
+
+  deleteMemory: async () => {
+    await (await getDB()).delete('memory', 'default')
   },
 }

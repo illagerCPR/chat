@@ -335,4 +335,25 @@ export class D1ChatStore implements ChatStore {
   async close(): Promise<void> {
     // D1 与 R2 由平台管理生命周期，没有需要释放的句柄
   }
+
+  async readMemory(): Promise<string | null> {
+    const row = await this.db
+      .prepare("SELECT data FROM memory WHERE id = 'default'")
+      .first<{ data: string }>()
+    return row?.data ?? null
+  }
+
+  async writeMemory(json: string): Promise<void> {
+    await this.db
+      .prepare(
+        `INSERT INTO memory (id, data, updated_at) VALUES ('default', ?, ?)
+         ON CONFLICT (id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`
+      )
+      .bind(json, Date.now())
+      .run()
+  }
+
+  async deleteMemory(): Promise<void> {
+    await this.db.prepare("DELETE FROM memory WHERE id = 'default'").run()
+  }
 }

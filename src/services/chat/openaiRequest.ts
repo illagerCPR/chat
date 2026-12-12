@@ -63,6 +63,8 @@ export type OpenAiRequestContext = {
   question: UserMessage
   /** 官方检索结果的摘要；与系统提示词合成首条 system 消息 */
   context?: string
+  /** 本轮注入的长期记忆；与系统提示词、检索结果合成同一条 system */
+  memoryContext?: string
 }
 
 /**
@@ -71,7 +73,7 @@ export type OpenAiRequestContext = {
  */
 export const createOpenAiRequest = async (
   provider: Provider,
-  { history, question, context }: OpenAiRequestContext,
+  { history, question, context, memoryContext }: OpenAiRequestContext,
   loadBlob: (id: string) => Promise<Blob | undefined>,
   signal: AbortSignal
 ): Promise<OpenAiChatRequest> => {
@@ -121,9 +123,9 @@ export const createOpenAiRequest = async (
       messages.push({ role: 'assistant', content: answer })
     }
   }
-  // 系统提示词与检索结果合成一条 system 消息放在最前面：端点看到的是一段「角色设定 + 本轮资料」，
-  // 历史轮次里不会重复出现；用户把提示词清空时只发检索结果，两者都没有就不带 system
-  const system = [resolveSystemPrompt(provider), context ?? '']
+  // 系统提示词、长期记忆与检索结果合成一条 system 消息放在最前面：端点看到的是一段
+  // 「角色设定 + 用户背景 + 本轮资料」，历史轮次里不会重复出现；都没有就不带 system
+  const system = [resolveSystemPrompt(provider), memoryContext ?? '', context ?? '']
     .filter((part) => part !== '')
     .join('\n\n')
   if (system !== '') {

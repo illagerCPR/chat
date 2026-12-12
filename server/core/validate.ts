@@ -82,6 +82,29 @@ export const parseSessionInput = (value: unknown): SessionInput => {
   return { id, title, createdAt, updatedAt, json: JSON.stringify(value), fileIds: [...fileIds] }
 }
 
+/**
+ * 记忆文档的骨架校验：正文（画像、条目）由前端保证，这里只挡住会让数据库存进废数据的情况。
+ * 版本号不对时拒绝写入，避免新客户端把未来格式写进旧服务端。
+ */
+export const parseMemoryInput = (value: unknown): string => {
+  if (!isRecord(value)) {
+    throw new HttpError(400, 'Memory must be a JSON object')
+  }
+  if (value.version !== 1) {
+    throw new HttpError(400, 'Unsupported memory document version')
+  }
+  if (typeof value.enabled !== 'boolean') {
+    throw new HttpError(400, 'Memory enabled flag must be a boolean')
+  }
+  if (typeof value.profile !== 'string') {
+    throw new HttpError(400, 'Memory profile must be a string')
+  }
+  if (!Array.isArray(value.items)) {
+    throw new HttpError(400, 'Memory items must be an array')
+  }
+  return JSON.stringify(value)
+}
+
 export const parseTitleUpdate = (value: unknown): string => {
   if (!isRecord(value) || typeof value.title !== 'string') {
     throw new HttpError(400, 'Rename request must contain a title string')

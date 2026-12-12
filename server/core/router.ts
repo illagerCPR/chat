@@ -10,6 +10,7 @@ import {
 import {
   parseFileTypesUpdate,
   parseId,
+  parseMemoryInput,
   parseSessionInput,
   parseStagingCommitMode,
   parseTitleUpdate,
@@ -19,6 +20,8 @@ import type { ChatStore, StorageDescriptor } from '../store/types.ts'
 export type RouterLimits = {
   maxSessionBytes: number
   maxFileBytes: number
+  /** 记忆文档上限；前端把它限制在 256 KB 以内，服务端留一倍余量 */
+  maxMemoryBytes: number
 }
 
 export type RouterDeps = {
@@ -33,7 +36,7 @@ const assertMethod = (method: string, allowed: readonly string[]): void => {
   }
 }
 
-/** 原样回传数据库里的会话 JSON，避免多一次解析与序列化。 */
+/** 原样回传数据库里的 JSON（会话正文、记忆文档），避免多一次解析与序列化。 */
 const sessionResponse = (json: string): Response =>
   new Response(json, {
     status: 200,
@@ -67,7 +70,33 @@ const handleRequest = async (request: Request, { store, limits, storage }: Route
       version: 1,
       backend: storage.backend,
       dataDir: storage.dataDir,
+      // 前端据此决定是否展示记忆入口；旧版本服务端没有这个字段，按「不支持」处理
+      features: ['memory'],
     })
+  }
+
+  if (resource === 'memory' && first === undefined) {
+    switch (method) {
+      case 'GET': {
+        const json = await store.readMemory()
+        if (json === null) {
+          throw new HttpError(404, 'Memory not found')
+        }
+        // 与读取会话一样原样回传数据库里的 JSON，不再解析一遍
+        return sessionResponse(json)
+      }
+      case 'PUT': {
+        const json = parseMemoryInput(await readJsonBody(request, limits.maxMemoryBytes))
+        await store.writeMemory(json)
+        return emptyResponse(204)
+      }
+      case 'DELETE': {
+        await store.deleteMemory()
+        return emptyResponse(204)
+      }
+      default:
+        assertMethod(method, ['GET', 'PUT', 'DELETE'])
+    }
   }
 
   if (resource === 'sessions') {

@@ -125,6 +125,7 @@ The output is written to `dist/`. Deploy it to a static web server or open `dist
 - Markdown, syntax highlighting, KaTeX math, and Mermaid diagrams.
 - Simplified Chinese and English, light and dark themes, mobile layouts, location settings, and chat history import and export.
 - Optional server-side storage: conversations and attachments persist in a SQLite data volume, with optional password protection.
+- Long-term memory (off by default): build a user profile from existing chats, then let later conversations consult and update it automatically. Memory lives next to conversations and stays editable and exportable in Settings.
 - Custom providers: point the app at DeepSeek-compatible, standard Anthropic Messages, or OpenAI-compatible endpoints, with per-provider keys, models, system prompts, and capability switches; web search, voice, and balance always use the official DeepSeek service, so they work on third-party endpoints too.
 
 ## Providers
@@ -170,9 +171,11 @@ Your provider settings and interface settings are always stored in the browser's
 
 In all three cases, sending messages, uploading attachments, and using speech features send the relevant content to the configured API service.
 
+Memory is stored the same way as conversations (IndexedDB, SQLite, or D1, in the same database when self-hosting or on Cloudflare) and is imported and exported separately from the chat-history ZIP. When memory is on, every request appends the user profile and relevant entries to the system prompt sent to the current provider, and organizing memory after a reply costs one additional light request.
+
 History import and export in Settings use ZIP archives. Before importing you can pick the chats to bring in and choose to add them to existing chats (local chats with the same id are skipped) or to replace all current chats and attachments. Exports can likewise include only the chats you select. Archives contain conversations and locally available original images, but exclude API keys, settings, and original non-image attachments. See the [history import/export documentation (Chinese)](src/services/chat/history/README.md) for the archive format and preservation details.
 
-Settings → Data → Delete all chats clears all conversations, original attachments, and unsent drafts after confirmation. It stops ongoing replies and returns to a new chat. Your API key and settings are preserved; files already uploaded to the API service are not deleted. When self-hosting, this clears the server database rows, not the database file inside the volume.
+Settings → Data → Delete all chats clears all conversations, original attachments, and unsent drafts after confirmation. It stops ongoing replies and returns to a new chat. Your API key and settings are preserved and memory is left untouched (clear it separately under Settings → Memory); files already uploaded to the API service are not deleted. When self-hosting, this clears the server database rows, not the database file inside the volume.
 
 ## Development
 
