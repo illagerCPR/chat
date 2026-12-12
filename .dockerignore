@@ -3,6 +3,9 @@ dist
 build
 .pnpm-store
 .cache
+android
+assets
+capacitor.config.ts
 
 .git
 .github

@@ -1,6 +1,10 @@
 allowBuilds:
   esbuild: true
   workerd: true
+minimumReleaseAgeExclude:
+  - '@capacitor/android@9.2.0'
+  - '@capacitor/core@9.2.0'
+  - '@capacitor/cli@9.2.0'
 onlyBuiltDependencies:
   - esbuild
   - workerd

@@ -325,6 +325,7 @@ export const en = {
   memoryClearTitle: 'Clear all memory',
   memoryClearContent:
     'This deletes the user profile and every memory entry permanently. Clear all memory?',
+  memoryExportFailed: 'Could not export memory. Try again.',
   memoryRegenerateProfile: 'Rebuild profile',
   memoryRegenerateFailed: 'Could not rebuild the profile. Try again later.',
   memoryReanalyze: 'Re-analyze history',

@@ -10,6 +10,7 @@ import {
   type HistoryImportResult,
 } from '../../services/chat/backup.js'
 import { useChatStore } from '../../services/chat/store.js'
+import { saveFile } from '../../services/native.js'
 import { formatDate } from '../../utils/format.js'
 import { Button } from '../base/Button.js'
 import { IconDownloadOutline16, IconLoadingOutline16, IconUploadOutline14 } from '../base/icons.js'
@@ -478,12 +479,7 @@ export const ExportHistoryCell = ({ disabled }: { disabled: boolean }) => {
     setBusy(true)
     try {
       const { name, blob } = await exportHistory([...selected])
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = name
-      link.click()
-      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+      await saveFile(name, blob)
       setOpen(false)
     } catch (error) {
       setStatus(errorStatus('historyExportFailed', error))

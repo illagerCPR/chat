@@ -27,3 +27,8 @@ data/
 *.db
 *.db-shm
 *.db-wal
+
+# Android 发布签名：只存在于本地或 CI 临时目录，绝不提交
+*.jks
+*.keystore
+android/keystore.properties
