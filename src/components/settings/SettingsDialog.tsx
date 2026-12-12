@@ -8,6 +8,7 @@ import {
   IconLinkOutline16,
   IconMemoryOutline16,
   IconSettingsOutline16,
+  IconUserOutline16,
 } from '../base/icons.js'
 import { clearHistory } from '../../services/chat/backup.js'
 import { getStorageInfo, type StorageInfo } from '../../services/chat/db.js'
@@ -29,7 +30,9 @@ import { Button } from '../base/Button.js'
 import { Modal } from '../base/Modal.js'
 import { Select } from '../base/Select.js'
 import { showToast } from '../base/toastState.js'
+import { ChatBackgroundSettings } from './ChatBackgroundSettings.js'
 import { MemorySettings } from './MemorySettings.js'
+import { ProfileSettings } from './ProfileSettings.js'
 import { ProviderSettings } from './ProviderSettings.js'
 import { closeSettings, useSettingsDialog, type SettingsSection } from './settingsDialogState.js'
 import {
@@ -52,6 +55,11 @@ export const SettingsDialog = () => {
 }
 
 const sections: { value: SettingsSection; label: TranslationKey; icon: ReactNode }[] = [
+  {
+    value: 'profile',
+    label: 'settingDialogAsideProfileOptionLabel',
+    icon: <IconUserOutline16 />,
+  },
   {
     value: 'general',
     label: 'settingDialogAsideGeneralOptionLabel',
@@ -107,9 +115,12 @@ const SettingsContent = ({
           ))}
         </div>
         <div role="tabpanel" className={styles.content}>
-          {section === 'general' ? (
+          {section === 'profile' ? (
+            <ProfileSettings />
+          ) : section === 'general' ? (
             <>
               <ThemeSetting />
+              <ChatBackgroundSettings />
               <LocaleSetting />
               <TtsVoiceSetting />
               <LocationSetting />

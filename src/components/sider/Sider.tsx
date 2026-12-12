@@ -10,8 +10,10 @@ import { newChat, removeSession, useChatStore } from '../../services/chat/store.
 import type { SessionSummary } from '../../services/chat/types.js'
 import { Button } from '../base/Button.js'
 import { IconButton } from '../base/IconButton.js'
+import { Menu } from '../base/Menu.js'
 import { Modal } from '../base/Modal.js'
 import { showToast } from '../base/toastState.js'
+import { useProfile } from '../../services/profile.js'
 import { openSettings } from '../settings/settingsDialogState.js'
 import { closeMobileSider, useMobileSider } from './mobileSiderState.js'
 import { SessionItem } from './SessionItem.js'
@@ -34,6 +36,43 @@ const BalanceBadge = () => {
       <span className={styles.balanceLabel}>{t('balanceLabel')}</span>
       <span className={styles.balanceValue}>{status.text}</span>
     </button>
+  )
+}
+
+/** 左下角个人资料：头像 + 昵称，点击弹出菜单；菜单目前只有系统设置一个入口 */
+const ProfileButton = () => {
+  const t = useTranslate()
+  const name = useProfile((state) => state.name)
+  const avatar = useProfile((state) => state.avatar)
+  const displayName = name || t('profileDefaultName')
+  // 昵称首字作为没有头像时的占位，Array.from 保证不会把 emoji 截成半个字符
+  const initial = Array.from(displayName)[0] ?? '?'
+  return (
+    <Menu
+      side="top"
+      anchorClassName={styles.profileAnchor}
+      options={[
+        {
+          key: 'settings',
+          label: t('profileMenuSettings'),
+          icon: <IconSettingsOutline16 />,
+          onSelect: () => openSettings('general'),
+        },
+      ]}
+    >
+      {({ open, toggle }) => (
+        <button
+          type="button"
+          className={clsx(styles.profile, open && styles.profileOpen)}
+          onClick={toggle}
+          title={displayName}
+          aria-label={t('profileMenu')}
+        >
+          <span className={styles.avatar}>{avatar ? <img src={avatar} alt="" /> : initial}</span>
+          <span className={styles.profileName}>{displayName}</span>
+        </button>
+      )}
+    </Menu>
   )
 }
 
@@ -115,12 +154,7 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
       </div>
       <div className={styles.bottom}>
         <BalanceBadge />
-        <button type="button" className={styles.settings} onClick={() => openSettings('general')}>
-          <span className={styles.settingsIcon}>
-            <IconSettingsOutline16 />
-          </span>
-          <span className={styles.settingsLabel}>{t('settings')}</span>
-        </button>
+        <ProfileButton />
       </div>
       {deleting ? (
         <Modal
