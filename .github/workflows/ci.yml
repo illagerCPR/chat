@@ -1,0 +1,66 @@
+name: Checks
+
+# PR 的必过检查。部署类 workflow 只在 main 上跑，这里补上「合并前」的类型、
+# 语法与构建检查；格式检查只针对本 PR 改到的源码，避免历史文件的格式噪音。
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # 需要和 base 分支比较，才能只格式化检查本 PR 改到的文件
+          fetch-depth: 0
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.6.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check types
+        run: pnpm type
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Check formatting of changed files
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ -z "$BASE_REF" ]; then
+            echo "No base branch (manual run); skipping the format check."
+            exit 0
+          fi
+          git fetch --no-tags origin "$BASE_REF"
+          files=$(git diff --name-only --diff-filter=ACMR "origin/$BASE_REF"...HEAD -- '*.ts' '*.tsx' '*.css')
+          if [ -z "$files" ]; then
+            echo "No changed source files to format-check."
+            exit 0
+          fi
+          printf '%s\n' "$files" | tr '\n' '\0' | xargs -0 pnpm exec oxfmt --check
+
+      - name: Build
+        run: pnpm build
+        env:
+          API_ORIGIN: ${{ vars.API_ORIGIN || 'https://api.deepseek.com' }}

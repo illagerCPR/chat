@@ -90,32 +90,13 @@ Differences from the self-hosted build (platform limits, not settings):
 
 To move existing conversations, use Settings → Import: a fresh deployment starts with an empty database.
 
-### Option 4: local development
+### Option 4: run from source
 
-Building the frontend needs Node.js 22.12+ and pnpm; running the bundled storage service needs Node.js 24+ (it uses the built-in SQLite module and runs TypeScript directly).
+Local development, working with all three storage backends, and Android builds are covered in [docs/development.md](docs/development.md).
 
-```sh
-git clone https://github.com/illagerCPR/chat.git
-cd chat
-pnpm install
-pnpm dev
-```
+## Android app
 
-Open http://localhost:8090. To use server-side storage as well, start it in another terminal:
-
-```sh
-pnpm dev:server
-```
-
-`pnpm dev` proxies `/api` to `http://127.0.0.1:3000` and data is written to `.data/chat.db`; when the service is not running the frontend falls back to browser storage automatically.
-
-To build the static site:
-
-```sh
-pnpm build
-```
-
-The output is written to `dist/`. Deploy it to a static web server or open `dist/index.html` directly; opening the file directly requires browser support for local storage on `file://` pages.
+Signed builds (`ArisChat-X.Y.Z.apk`, minSdk 26) are attached to GitHub Releases. The web app is bundled inside the APK and conversations plus memory stay on the device; no hosted site or Chrome is involved. Connecting to a self-hosted server for sync is not supported yet. Packaging, signing, and known limitations are documented in [docs/android.md](docs/android.md).
 
 ## Features
 
@@ -177,43 +158,20 @@ History import and export in Settings use ZIP archives. Before importing you can
 
 Settings → Data → Delete all chats clears all conversations, original attachments, and unsent drafts after confirmation. It stops ongoing replies and returns to a new chat. Your API key and settings are preserved and memory is left untouched (clear it separately under Settings → Memory); files already uploaded to the API service are not deleted. When self-hosting, this clears the server database rows, not the database file inside the volume.
 
-## Development
+## Documentation
 
-| Command                                             | Description                                    |
-| --------------------------------------------------- | ---------------------------------------------- |
-| `pnpm dev`                                          | Start the development server                   |
-| `pnpm dev:server`                                   | Start the storage service (dev)                |
-| `pnpm dev:cf`                                       | Run the Cloudflare build locally (local D1/R2) |
-| `pnpm deploy:cf`                                    | Deploy the Worker with the site                |
-| `pnpm db:migrate:local`<br>`pnpm db:migrate:remote` | Apply D1 migrations (local / remote)           |
-| `pnpm build`                                        | Build into `dist/`                             |
-| `pnpm start`                                        | Run the build with the storage service         |
-| `pnpm type`                                         | Run TypeScript type checks                     |
-| `pnpm lint`                                         | Lint with oxlint                               |
-| `pnpm format`                                       | Format with oxfmt                              |
-
-[rspack.config.ts](rspack.config.ts) uses `https://api.deepseek.com` by default. Use `createConfig({ apiOrigin, devServer })` to customize the API origin and development server proxy.
-
-Chat uses `deepseek-flash` by default through Anthropic-compatible Messages / Files APIs. Speech features use ASR / TTS endpoints. Requests include extensions for search, link reading, titles, and `latest_reminder`, so the configured service must support the corresponding capabilities. Supported attachment formats are determined by server-side validation.
-
-```text
-server/               Server core: routing and validation (core/), storage (store/), self-hosted entry (node/)
-worker/               Cloudflare Worker entry, reuses the server/core routes
-migrations/           D1 schema migrations
-cloudflare/           Cache-control rules for static assets (copied into dist)
-src/
-  app/                Application layout, themes, and global styles
-  components/         Chat, settings, Markdown, and other UI components
-  i18n/               English and Chinese translations
-  services/
-    api/              API requests, SSE, and protocol types
-    chat/             Conversations, message branches, storage backends, history import/export
-    markdown/         Markdown parsing, syntax highlighting, and diagrams
-    speech/           Audio recording and read-aloud playback
-  utils/              Shared utilities
-```
-
-Storage backends live in [src/services/chat/storage/](src/services/chat/storage/): `indexeddb.ts` is the browser implementation and `server.ts` talks to the bundled service. On startup the app probes `/api/storage` on the same origin and picks one automatically. Server-side details are in [server/README.md](server/README.md).
+| Document                                                  | Contents                                              |
+| --------------------------------------------------------- | ----------------------------------------------------- |
+| [docs/](./docs/README.md)                                 | Documentation index                                   |
+| [architecture.md](docs/architecture.md)                   | Layers, message tree and streaming, providers, memory  |
+| [storage.md](docs/storage.md)                             | Storage backends, `/api` contract, schema, migrations |
+| [development.md](docs/development.md)                     | Local development, storage setup, mock endpoints, Android build |
+| [deployment.md](docs/deployment.md)                       | Static hosting, Docker, and Cloudflare deployment     |
+| [memory.md](docs/memory.md)                               | Memory behavior, data format, privacy boundaries      |
+| [android.md](docs/android.md)                             | Android packaging, signing, limitations               |
+| [releases.md](docs/releases.md)                           | Versioning and automated release publishing           |
+| [history/README.md](src/services/chat/history/README.md)  | Chat history archive format                           |
+| [server/README.md](server/README.md)                      | Server-side layout and backend differences            |
 
 ## License
 

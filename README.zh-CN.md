@@ -90,32 +90,13 @@ pnpm dev:cf                # 3000 端口，正好是 pnpm dev 的 /api 代理目
 
 数据迁移用设置里的「导入历史对话」即可：新部署指向空库，导入一次就把旧数据搬过去。
 
-### 方式四：本地开发
+### 方式四：从源码运行
 
-前端构建需要 Node.js 22.12+ 和 pnpm；运行内置存储服务需要 Node.js 24+（用到内置 SQLite 与 TypeScript 类型剥离）。
+本地开发、三种存储联调与 Android 构建见 [docs/development.md](docs/development.md)。
 
-```sh
-git clone https://github.com/illagerCPR/chat.git
-cd chat
-pnpm install
-pnpm dev
-```
+## Android 应用
 
-打开 http://localhost:8090 。想同时用上服务端存储，另开一个终端：
-
-```sh
-pnpm dev:server
-```
-
-`pnpm dev` 会把 `/api` 代理到 `http://127.0.0.1:3000`，数据写到 `.data/chat.db`；服务没起时前端自动退回浏览器存储。
-
-生成静态产物：
-
-```sh
-pnpm build
-```
-
-产物位于 `dist/`，可部署到静态服务器，也可直接打开 `dist/index.html`。直接打开时，浏览器需允许 `file://` 页面的本地存储。
+GitHub Releases 提供已签名的安装包 `ArisChat-X.Y.Z.apk`（minSdk 26）。应用把前端产物打进 APK，对话与记忆保存在设备本地，不依赖线上站点，也不需要 Chrome；暂不支持连接自托管服务端做跨设备同步。打包、签名与已知限制见 [docs/android.md](docs/android.md)。
 
 ## 功能
 
@@ -177,43 +158,20 @@ pnpm build
 
 设置 → 数据管理 → 删除所有对话，会在确认后清空全部会话、附件原件和未发送的草稿，停止正在生成的回复并回到新对话。API Key 和其他设置保留，已上传到 API 服务的文件不受影响；记忆不会被一并清空，需要时在设置 → 记忆里单独清空；自托管部署下清理范围是服务器的数据库，数据卷里的数据库文件本身不会被删除。
 
-## 开发
+## 文档
 
-| 命令                                                | 用途                                      |
-| --------------------------------------------------- | ----------------------------------------- |
-| `pnpm dev`                                          | 启动开发服务器                            |
-| `pnpm dev:server`                                   | 启动内置存储服务（开发用）                |
-| `pnpm dev:cf`                                       | 本地运行 Cloudflare 版（本地 D1/R2 模拟） |
-| `pnpm deploy:cf`                                    | 发布 Worker（含前端产物）                 |
-| `pnpm db:migrate:local`<br>`pnpm db:migrate:remote` | 应用 D1 表结构迁移（本地 / 线上）         |
-| `pnpm build`                                        | 构建到 `dist/`                            |
-| `pnpm start`                                        | 运行构建产物与存储服务                    |
-| `pnpm type`                                         | TypeScript 类型检查                       |
-| `pnpm lint`                                         | oxlint 检查                               |
-| `pnpm format`                                       | oxfmt 格式化                              |
-
-[rspack.config.ts](rspack.config.ts) 默认连接 `https://api.deepseek.com`。`createConfig({ apiOrigin, devServer })` 支持自定义 API 地址和开发服务器代理。
-
-聊天默认使用 `deepseek-flash`，通过 Anthropic 兼容的 Messages / Files API 通信；语音使用 ASR / TTS 接口。请求使用搜索、链接阅读、标题和 `latest_reminder` 等扩展，接入服务需支持相应能力。附件实际支持的格式以服务端校验为准。
-
-```text
-server/               服务端核心：路由与校验（core/）、存储实现（store/）、自托管入口（node/）
-worker/               Cloudflare Worker 入口，复用 server/core 的路由
-migrations/           D1 表结构迁移
-cloudflare/           静态资源的缓存头规则（构建时拷到 dist）
-src/
-  app/                应用布局、主题与全局样式
-  components/         聊天、设置、Markdown 等界面组件
-  i18n/               中英文文案
-  services/
-    api/              API 请求、SSE 与协议类型
-    chat/             会话、消息分支、存储实现与历史导入导出
-    markdown/         Markdown 解析、代码高亮与图表
-    speech/           录音与朗读
-  utils/              通用工具
-```
-
-存储实现在 [src/services/chat/storage/](src/services/chat/storage/) 下：`indexeddb.ts` 是浏览器本地实现，`server.ts` 走内置存储服务，启动时探测同源是否存在 `/api/storage` 自动选择。服务端细节见 [server/README.md](server/README.md)。
+| 文档                                                | 内容                                             |
+| --------------------------------------------------- | ------------------------------------------------ |
+| [docs/](./docs/README.md)                           | 文档索引                                         |
+| [architecture.md](docs/architecture.md)             | 分层、消息树与流式、提供商形态、记忆通道         |
+| [storage.md](docs/storage.md)                       | 三种存储后端、`/api` 契约、表结构与迁移           |
+| [development.md](docs/development.md)               | 本地开发、存储联调、无费用 mock 与 Android 构建   |
+| [deployment.md](docs/deployment.md)                 | 静态托管、Docker、Cloudflare 的部署与升级         |
+| [memory.md](docs/memory.md)                         | 记忆功能的行为、数据格式、隐私边界                |
+| [android.md](docs/android.md)                       | Android 打包、签名与限制                          |
+| [releases.md](docs/releases.md)                     | 版本号、发版流程与 Release 自动生成               |
+| [history/README.md](src/services/chat/history/README.md) | 历史导入导出的 ZIP 格式                    |
+| [server/README.md](server/README.md)                | 服务端目录分层与两套存储实现的差异                |
 
 ## 许可证
 
