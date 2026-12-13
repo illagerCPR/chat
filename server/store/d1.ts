@@ -1,8 +1,11 @@
 import { retypeSessionJson } from '../core/validate.ts'
+import { buildSearchHit } from '../core/search.ts'
+import { likePattern, SEARCH_SESSIONS_SQL } from './search.ts'
 import type {
   ChatStore,
   FileInput,
   SessionInput,
+  SessionSearchHit,
   SessionSummary,
   StagingCommitMode,
   StoredFileBody,
@@ -156,6 +159,22 @@ export class D1ChatStore implements ChatStore {
       )
       .all<SessionSummary>()
     return result.results
+  }
+
+  async searchSessions(query: string, limit: number): Promise<SessionSearchHit[]> {
+    const pattern = likePattern(query)
+    const result = await this.db
+      .prepare(SEARCH_SESSIONS_SQL)
+      .bind(pattern, pattern, limit)
+      .all<{ id: string; title: string; updatedAt: number; data: string }>()
+    const hits: SessionSearchHit[] = []
+    for (const row of result.results) {
+      const hit = buildSearchHit(query, row)
+      if (hit !== null) {
+        hits.push(hit)
+      }
+    }
+    return hits
   }
 
   async readSession(id: string): Promise<string | null> {

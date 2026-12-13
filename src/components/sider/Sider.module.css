@@ -8,6 +8,27 @@
   padding: 6px 12px 0;
   border-right: 1px solid var(--dsw-alias-border-l1);
   background-color: var(--dsw-specific-sidebar-fill);
+  transition:
+    width 0.2s var(--ds-ease-emphasized),
+    padding 0.2s var(--ds-ease-emphasized),
+    border-color 0.2s var(--ds-ease-emphasized);
+}
+
+.sider > * {
+  transition: opacity 0.12s var(--ds-ease-in-out);
+}
+
+/* 收起：内容先淡出，宽度再收完，看起来像侧栏被折起来而不是被横向压扁 */
+.siderHidden {
+  width: 0;
+  padding: 6px 0 0;
+  overflow: hidden;
+  border-right-color: transparent;
+
+  & > * {
+    opacity: 0;
+    pointer-events: none;
+  }
 }
 
 .top {
@@ -22,9 +43,30 @@
   flex-shrink: 0;
 }
 
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.appIcon {
+  display: block;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+
+.topActions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+}
+
 .appName {
   min-width: 0;
-  padding-left: 4px;
   overflow: hidden;
   font-size: 20px;
   line-height: 22px;
@@ -239,6 +281,16 @@
   align-items: center;
   gap: 16px;
   margin: 12px 0 0 16px;
+  transition:
+    opacity 0.16s var(--ds-ease-emphasized),
+    transform 0.16s var(--ds-ease-emphasized);
+}
+
+/* 展开时按钮组常驻但不可见，收起后淡入，避免收起瞬间闪现 */
+.collapsedHidden {
+  opacity: 0;
+  transform: translateY(-4px);
+  pointer-events: none;
 }
 
 .collapsedGroup {
@@ -260,12 +312,47 @@
   bottom: 0;
   left: 0;
   z-index: 800;
+  animation: drawerIn 0.24s var(--ds-ease-emphasized);
 }
 
 .drawerMask {
   position: absolute;
   inset: 0;
   z-index: 799;
+  animation: maskIn 0.24s var(--ds-ease-in-out);
+}
+
+.drawer.closing {
+  animation: drawerOut 0.18s var(--ds-ease-in-out) forwards;
+}
+
+.drawerMask.closing {
+  animation: maskOut 0.18s var(--ds-ease-in-out) forwards;
+  pointer-events: none;
+}
+
+@keyframes drawerIn {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes drawerOut {
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes maskIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes maskOut {
+  to {
+    opacity: 0;
+  }
 }
 
 .mobile {
@@ -305,5 +392,20 @@
     margin-left: 10px;
     font-size: 16px;
     line-height: 22px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sider,
+  .sider > *,
+  .collapsed {
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drawer,
+  .drawerMask {
+    animation: none;
   }
 }

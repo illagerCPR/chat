@@ -15,6 +15,8 @@ body {
   --ds-font-size-m: 14px;
 
   --ds-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  /* 入场用强调曲线（快出慢入），比对称的 ease-in-out 更有「弹出来」的观感 */
+  --ds-ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
 
   --ds-font-family-code:
     Menlo, Monaco, Consolas, 'Cascadia Mono', 'Ubuntu Mono', 'DejaVu Sans Mono', 'Liberation Mono',

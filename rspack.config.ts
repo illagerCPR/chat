@@ -72,6 +72,8 @@ export const createConfig = ({
         type: 'javascript/auto',
       },
       { test: /\.(woff2?|ttf)$/, type: 'asset/resource' },
+      // 应用图标同时被拷贝到站点根目录供 favicon 使用，组件里也需要引用同一份
+      { test: /\.svg$/, type: 'asset/resource' },
     ],
   },
   plugins: [

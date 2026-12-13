@@ -2,11 +2,14 @@ import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync, type StatementSync } from 'node:sqlite'
 import { bytesToStream } from '../core/http.ts'
+import { buildSearchHit } from '../core/search.ts'
 import { retypeSessionJson } from '../core/validate.ts'
+import { likePattern, SEARCH_SESSIONS_SQL } from './search.ts'
 import type {
   ChatStore,
   FileInput,
   SessionInput,
+  SessionSearchHit,
   SessionSummary,
   StagingCommitMode,
   StoredFileBody,
@@ -113,6 +116,7 @@ export const openDatabase = (dataDir: string): DatabaseSync => {
 
 type Statements = {
   listSummaries: StatementSync
+  searchSessions: StatementSync
   readSession: StatementSync
   upsertSession: StatementSync
   renameSession: StatementSync
@@ -152,6 +156,7 @@ export class SqliteChatStore implements ChatStore {
       listSummaries: prepare(
         'SELECT id, title, created_at AS createdAt, updated_at AS updatedAt FROM sessions ORDER BY updated_at DESC'
       ),
+      searchSessions: prepare(SEARCH_SESSIONS_SQL),
       readSession: prepare('SELECT data FROM sessions WHERE id = ?'),
       upsertSession: prepare(
         `INSERT INTO sessions (id, title, created_at, updated_at, data) VALUES (?, ?, ?, ?, ?)
@@ -242,6 +247,24 @@ export class SqliteChatStore implements ChatStore {
 
   async listSummaries(): Promise<SessionSummary[]> {
     return this.stmts.listSummaries.all() as SessionSummary[]
+  }
+
+  async searchSessions(query: string, limit: number): Promise<SessionSearchHit[]> {
+    const pattern = likePattern(query)
+    const rows = this.stmts.searchSessions.all(pattern, pattern, limit) as {
+      id: string
+      title: string
+      updatedAt: number
+      data: string
+    }[]
+    const hits: SessionSearchHit[] = []
+    for (const row of rows) {
+      const hit = buildSearchHit(query, row)
+      if (hit !== null) {
+        hits.push(hit)
+      }
+    }
+    return hits
   }
 
   async readSession(id: string): Promise<string | null> {

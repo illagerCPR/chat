@@ -28,6 +28,7 @@ import {
 import { useTranslate, type TranslationKey } from '../../i18n/index.js'
 import { Button } from '../base/Button.js'
 import { Modal } from '../base/Modal.js'
+import { usePresence } from '../base/usePresence.js'
 import { Select } from '../base/Select.js'
 import { showToast } from '../base/toastState.js'
 import { ChatBackgroundSettings } from './ChatBackgroundSettings.js'
@@ -48,10 +49,18 @@ import styles from './Settings.module.css'
  * 设置弹窗：分「通用设置」（主题、语言、朗读音色、位置）与「数据管理」（API Key、导入、导出、删除）。
  * 桌面端为居中弹窗、左侧导航；移动端为底部弹层、导航横排在内容上方
  */
+/** 退出动画时长，与 Modal.module.css 的 dialogOut 保持一致 */
+const SETTINGS_EXIT_MS = 140
+
 export const SettingsDialog = () => {
   const open = useSettingsDialog((state) => state.open)
   const historyImport = useHistoryImport()
-  return open ? <SettingsContent historyImport={historyImport} /> : null
+  // 关闭时先留着弹窗播完退出动画，再真正卸载
+  const { mounted, closing } = usePresence(open, SETTINGS_EXIT_MS)
+  if (!mounted) {
+    return null
+  }
+  return <SettingsContent historyImport={historyImport} closing={closing} />
 }
 
 const sections: { value: SettingsSection; label: TranslationKey; icon: ReactNode }[] = [
@@ -76,8 +85,10 @@ const sections: { value: SettingsSection; label: TranslationKey; icon: ReactNode
 
 const SettingsContent = ({
   historyImport,
+  closing,
 }: {
   historyImport: ReturnType<typeof useHistoryImport>
+  closing: boolean
 }) => {
   const t = useTranslate()
   // 打开时按调用方指定的分组选中，之后在弹窗内切换
@@ -90,6 +101,7 @@ const SettingsContent = ({
       <Modal
         title={t('settings')}
         closable
+        closing={closing}
         className={styles.dialog}
         mainClassName={styles.dialogMain}
         onClose={() => {

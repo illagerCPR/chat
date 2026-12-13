@@ -1,7 +1,7 @@
 import type { Session, SessionSummary } from '../types.js'
 import { indexedDbStorage } from './indexeddb.js'
 import { probeServer, serverStorage } from './server.js'
-import type { StagingCommitMode, Storage, StoredFile } from './types.js'
+import type { SessionSearchHit, StagingCommitMode, Storage, StoredFile } from './types.js'
 
 export type StorageMode = 'server' | 'indexeddb'
 
@@ -26,7 +26,10 @@ let resolved: Promise<Resolved> | null = null
 const resolve = async (): Promise<Resolved> => {
   const server = await probeServer()
   if (server === null) {
-    return { info: { mode: 'indexeddb', features: ['memory'] }, storage: indexedDbStorage }
+    return {
+      info: { mode: 'indexeddb', features: ['memory', 'search'] },
+      storage: indexedDbStorage,
+    }
   }
   return {
     info: {
@@ -51,6 +54,29 @@ export const loadSessionSummaries = async (): Promise<SessionSummary[]> =>
 
 export const loadSession = async (id: string): Promise<Session | undefined> =>
   (await getStorage()).loadSession(id)
+
+/** 结果条数上限；面板一屏放不下更多，服务端也只接受 1–50 */
+export const SEARCH_LIMIT = 30
+
+/**
+ * 对话搜索。旧版服务端没有这个接口（features 里没有 search），
+ * 退化成只匹配标题，让用户至少还能按名字找到会话。
+ */
+export const searchSessions = async (query: string): Promise<SessionSearchHit[]> => {
+  const { info, storage } = await getResolved()
+  if (info.mode === 'server' && !info.features.includes('search')) {
+    const lowerQuery = query.toLowerCase()
+    return (await storage.loadSessionSummaries())
+      .filter((session) => session.title.toLowerCase().includes(lowerQuery))
+      .slice(0, SEARCH_LIMIT)
+      .map((session) => ({ ...session, snippet: '', matchedTitle: true }))
+  }
+  return storage.searchSessions(query, SEARCH_LIMIT)
+}
+
+/** 当前后端是否支持搜索消息正文；不支持时界面提示只能按标题找 */
+export const supportsContentSearch = async (): Promise<boolean> =>
+  (await getResolved()).info.features.includes('search')
 
 export const saveSession = async (session: Session, files?: StoredFile[]): Promise<void> =>
   (await getStorage()).saveSession(session, files)
