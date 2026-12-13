@@ -261,6 +261,22 @@ export const IconSendOutline16 = () => (
 )
 
 /** 设置图标直接绘制路径，各实例在侧边栏和弹窗中独立显示。 */
+/** 下载手机应用：手机轮廓 + 底部指示条 */
+export const IconPhoneOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <rect
+      x="3.5"
+      y="1.7"
+      width="9"
+      height="12.6"
+      rx="2.2"
+      stroke="currentColor"
+      strokeWidth="1.3"
+    />
+    <path d="M7.1 12.35h1.8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+  </svg>
+)
+
 export const IconSettingsOutline16 = () => (
   <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
     <path

@@ -18,6 +18,7 @@
 | ------------------------------------- | ----------------------------------------------------------- |
 | `GET /api/storage`                    | 探测：`mode`、`backend`（sqlite / d1）、`dataDir`、`features`  |
 | `GET /api/sessions`                   | 会话列表（只含 id/title/createdAt/updatedAt）                |
+| `GET /api/sessions/search`            | 按关键词搜标题与正文，`q` 必填、`limit` 1–50（默认 20）      |
 | `GET /api/sessions/:id`               | 整份会话 JSON，不存在时 404                                  |
 | `PUT /api/sessions/:id`               | 写入整份会话（正文 + 附件引用），`id` 必须与路径一致          |
 | `PATCH /api/sessions/:id`             | 只改标题                                                     |
@@ -33,7 +34,7 @@
 | `PUT /api/memory`                     | 整体替换记忆文档（≤ `CHAT_MAX_MEMORY_KB`，默认 512 KB）      |
 | `DELETE /api/memory`                  | 删除记忆文档                                                 |
 
-`GET /api/storage` 的 `features` 目前为 `["memory"]`。旧版服务端没有这个字段，前端据此把记忆入口标记为「当前部署不支持」，其余功能不受影响。
+`GET /api/storage` 的 `features` 目前为 `["memory", "search"]`。旧版服务端没有这个字段，前端据此把记忆入口标记为「当前部署不支持」；没有 `search` 时对话搜索退化为只匹配标题。其余功能不受影响。
 
 ## 数据模型
 

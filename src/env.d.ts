@@ -5,6 +5,12 @@ declare module '*.module.css' {
 
 declare module '*.css' {}
 
+/** SVG 走 asset/resource，导入结果是打包后的 URL */
+declare module '*.svg' {
+  const url: string
+  export default url
+}
+
 /** 公开 API 的地址，见 rspack.config.ts 的 createConfig */
 declare const __API_ORIGIN__: string
 

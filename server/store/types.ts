@@ -10,6 +10,18 @@ export type SessionSummary = {
   updatedAt: number
 }
 
+/**
+ * 对话搜索的一条命中：snippet 是从正文里截好的上下文片段，
+ * matchedTitle 说明标题本身是否命中（只命中正文时标题不高亮）。
+ */
+export type SessionSearchHit = {
+  id: string
+  title: string
+  updatedAt: number
+  snippet: string
+  matchedTitle: boolean
+}
+
 export type FileInput = {
   id: string
   mimeType: string
@@ -44,6 +56,11 @@ export type StorageDescriptor = {
  */
 export type ChatStore = {
   listSummaries(): Promise<SessionSummary[]>
+  /**
+   * 按关键词搜索会话标题与消息正文，按最近更新倒序返回。
+   * 关键词的大小写折叠由实现负责，调用方传原始文本。
+   */
+  searchSessions(query: string, limit: number): Promise<SessionSearchHit[]>
   readSession(id: string): Promise<string | null>
   writeSession(session: SessionInput): Promise<void>
   /** 返回 false 表示会话不存在 */

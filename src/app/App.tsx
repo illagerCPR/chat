@@ -11,6 +11,8 @@ import {
   selectSession,
   useChatStore,
 } from '../services/chat/store.js'
+import { ConversationSearch } from '../components/search/ConversationSearch.js'
+import { openConversationSearch } from '../components/search/conversationSearchState.js'
 import { SearchPanel } from '../components/search/SearchPanel.js'
 import { closeSearchPanel } from '../components/search/searchPanelState.js'
 import { ChatBackdrop } from '../components/session/ChatBackdrop.js'
@@ -82,6 +84,19 @@ export const App = () => {
   useEffect(closeSearchPanel, [activeId])
   // 切换会话时停止朗读
   useEffect(stopReadAloud, [activeId])
+
+  // Cmd/Ctrl+K 随时唤出对话搜索，和侧边栏搜索按钮是同一个入口
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        openConversationSearch()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
   // 移动端选中会话、切换布局后收起抽屉
   useEffect(closeMobileSider, [activeId, isMobile])
 
@@ -96,7 +111,7 @@ export const App = () => {
   return (
     <>
       <div ref={frameRef} className={styles.frame}>
-        {isMobile ? <MobileSider /> : siderCollapsed ? null : <Sider />}
+        {isMobile ? <MobileSider /> : <Sider collapsed={siderCollapsed} />}
         <main className={styles.main}>
           {saveError ? (
             <div className={styles.saveError} role="alert">
@@ -113,7 +128,7 @@ export const App = () => {
           ) : null}
           <div className={styles.content}>
             <ChatBackdrop />
-            {siderCollapsed ? <CollapsedSider /> : null}
+            <CollapsedSider visible={siderCollapsed} />
             {!ready || (activeId !== null && !session) ? (
               <div className={styles.loadingView}>
                 {isMobile ? <MobileHeader /> : null}
@@ -153,6 +168,7 @@ export const App = () => {
         </main>
         <SearchPanel />
       </div>
+      <ConversationSearch />
       <SettingsDialog />
       <Toast />
     </>

@@ -1,6 +1,10 @@
 declare const styles: {
   readonly sider: string
+  readonly siderHidden: string
   readonly top: string
+  readonly brand: string
+  readonly appIcon: string
+  readonly topActions: string
   readonly appName: string
   readonly newChat: string
   readonly newChatIcon: string
@@ -19,9 +23,11 @@ declare const styles: {
   readonly avatar: string
   readonly profileName: string
   readonly collapsed: string
+  readonly collapsedHidden: string
   readonly collapsedGroup: string
   readonly drawer: string
   readonly drawerMask: string
+  readonly closing: string
   readonly mobile: string
   readonly settings: string
   readonly settingsIcon: string

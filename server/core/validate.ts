@@ -174,3 +174,36 @@ export const parseStagingCommitMode = (mode: string | null): StagingCommitMode =
   }
   throw new HttpError(400, 'Unsupported staging commit mode')
 }
+
+/** 搜索关键词上限；个人规模下再长也没有实际意义，还能挡住整段正文当查询 */
+const MAX_SEARCH_QUERY_LENGTH = 80
+/** 搜索结果的默认条数与上限，前端面板一屏放不下更多 */
+const DEFAULT_SEARCH_LIMIT = 20
+const MAX_SEARCH_LIMIT = 50
+
+/** 搜索关键词：去掉首尾空白后 1–80 个字符，不接受控制字符。 */
+export const parseSearchQuery = (value: string | null): string => {
+  const query = (value ?? '').trim()
+  if (query === '') {
+    throw new HttpError(400, 'Search query is required')
+  }
+  if (query.length > MAX_SEARCH_QUERY_LENGTH) {
+    throw new HttpError(400, 'Search query is too long')
+  }
+  if (hasControlCharacter(query)) {
+    throw new HttpError(400, 'Search query contains control characters')
+  }
+  return query
+}
+
+/** 结果条数：缺省 20，允许 1–50。 */
+export const parseSearchLimit = (value: string | null): number => {
+  if (value === null || value === '') {
+    return DEFAULT_SEARCH_LIMIT
+  }
+  const limit = Number(value)
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_SEARCH_LIMIT) {
+    throw new HttpError(400, 'Invalid search limit')
+  }
+  return limit
+}

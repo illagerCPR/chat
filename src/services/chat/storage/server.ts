@@ -1,5 +1,5 @@
 import type { Session, SessionSummary } from '../types.js'
-import type { Storage, StoredFile } from './types.js'
+import type { SessionSearchHit, Storage, StoredFile } from './types.js'
 
 export type ServerProbe = {
   /** 数据落在哪种后端：自托管容器是 sqlite，Cloudflare 部署是 d1 */
@@ -118,6 +118,13 @@ export const serverStorage: Storage = {
     const response = await send('sessions')
     const payload = (await response.json()) as { sessions?: unknown }
     return Array.isArray(payload.sessions) ? (payload.sessions as SessionSummary[]) : []
+  },
+
+  searchSessions: async (query, limit) => {
+    const search = new URLSearchParams({ q: query, limit: String(limit) })
+    const response = await send(`sessions/search?${search.toString()}`)
+    const payload = (await response.json()) as { sessions?: unknown }
+    return Array.isArray(payload.sessions) ? (payload.sessions as SessionSearchHit[]) : []
   },
 
   loadSession: async (id) => {

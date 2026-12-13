@@ -1,6 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
+import { buildSessionSearchHit } from '../searchText.js'
 import { toSessionSummary, type Session, type SessionSummary } from '../types.js'
-import type { Storage, StoredFile } from './types.js'
+import type { SessionSearchHit, Storage, StoredFile } from './types.js'
 
 /** IndexedDB 存储结构版本；新增或调整存储、索引时递增。 */
 const DB_VERSION = 12
@@ -92,6 +93,25 @@ const putFiles = async (store: 'files' | 'filesStaging', files: StoredFile[]) =>
 export const indexedDbStorage: Storage = {
   loadSessionSummaries: async () =>
     (await (await getDB()).getAll('sessionSummaries')).map(toSessionSummary),
+
+  /**
+   * 逐个会话游标扫描：一次只把一个完整会话带进内存，
+   * 全量 getAll 在会话多时会让内存峰值高出一截。
+   */
+  searchSessions: async (query, limit) => {
+    const tx = (await getDB()).transaction('sessions', 'readonly')
+    const hits: SessionSearchHit[] = []
+    let cursor = await tx.store.openCursor()
+    while (cursor !== null) {
+      const hit = buildSessionSearchHit(query, cursor.value)
+      if (hit !== null) {
+        hits.push(hit)
+      }
+      cursor = await cursor.continue()
+    }
+    hits.sort((a, b) => b.updatedAt - a.updatedAt)
+    return hits.slice(0, limit)
+  },
 
   loadSession: async (id) => (await getDB()).get('sessions', id),
 

@@ -11,6 +11,8 @@ import {
   parseFileTypesUpdate,
   parseId,
   parseMemoryInput,
+  parseSearchLimit,
+  parseSearchQuery,
   parseSessionInput,
   parseStagingCommitMode,
   parseTitleUpdate,
@@ -71,7 +73,7 @@ const handleRequest = async (request: Request, { store, limits, storage }: Route
       backend: storage.backend,
       dataDir: storage.dataDir,
       // 前端据此决定是否展示记忆入口；旧版本服务端没有这个字段，按「不支持」处理
-      features: ['memory'],
+      features: ['memory', 'search'],
     })
   }
 
@@ -103,6 +105,13 @@ const handleRequest = async (request: Request, { store, limits, storage }: Route
     if (first === undefined) {
       assertMethod(method, ['GET'])
       return jsonResponse(200, { sessions: await store.listSummaries() })
+    }
+    // 会话 id 由前端生成，不会与这个保留段撞名
+    if (first === 'search' && second === undefined) {
+      assertMethod(method, ['GET'])
+      const query = parseSearchQuery(url.searchParams.get('q'))
+      const limit = parseSearchLimit(url.searchParams.get('limit'))
+      return jsonResponse(200, { sessions: await store.searchSessions(query, limit) })
     }
     const id = parseId(first)
     switch (method) {

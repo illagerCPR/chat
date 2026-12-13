@@ -7,6 +7,18 @@ export type StoredFile = {
 }
 
 /**
+ * 对话搜索的一条命中：snippet 是从正文里截好的上下文片段，
+ * matchedTitle 说明标题本身是否命中（只命中正文时标题不高亮）。
+ */
+export type SessionSearchHit = {
+  id: string
+  title: string
+  updatedAt: number
+  snippet: string
+  matchedTitle: boolean
+}
+
+/**
  * 暂存提交方式：
  * - replace：用暂存内容替换现有的全部会话与附件（导入即覆盖）；
  * - append：把暂存内容并入现有数据，不动已有会话（追加导入）。
@@ -20,6 +32,11 @@ export type StagingCommitMode = 'replace' | 'append'
  */
 export type Storage = {
   loadSessionSummaries(): Promise<SessionSummary[]>
+  /**
+   * 按关键词搜索会话标题与消息正文，按最近更新倒序返回。
+   * 老版本服务端没有这个能力，由 storage/index.ts 退化为标题匹配。
+   */
+  searchSessions(query: string, limit: number): Promise<SessionSearchHit[]>
   loadSession(id: string): Promise<Session | undefined>
   saveSession(session: Session, files?: StoredFile[]): Promise<void>
   renameSession(id: string, title: string): Promise<void>
