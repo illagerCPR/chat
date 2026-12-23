@@ -4,7 +4,7 @@ import { readServerSentEvents } from './sse.js'
 import type { MessageStreamEvent, MessageUsage, StopReason } from './types.js'
 
 /**
- * OpenAI 兼容协议（POST /v1/chat/completions，stream: true）。
+ * OpenAI Chat Completions 兼容协议（POST /v1/chat/completions，stream: true）。
  * 这里只做两件事：拼请求、把 SSE 的增量翻译成应用内部的 MessageStreamEvent，
  * 会话层与消息渲染因此不必区分提供商用的是哪种协议。
  */
@@ -24,6 +24,13 @@ export type OpenAiChatRequest = {
   messages: OpenAiMessage[]
   stream: true
   stream_options: { include_usage: true }
+  /** 开启深度思考时发送；只解析端点返回的 reasoning 内容，不依赖参数存在 */
+  reasoning_effort?: 'low' | 'medium' | 'high'
+  /** 会话 ID 兼容开启时携带当前对话的稳定 ID */
+  prompt_cache_key?: string
+  /** 部分网关从通用字段读取会话 ID；开启会话 ID 兼容时一并发送 */
+  session_id?: string
+  sessionId?: string
 }
 
 /** 流里出现的用量；OpenAI 与多数兼容端点同名，缺字段时按 0 处理 */

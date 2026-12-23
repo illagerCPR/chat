@@ -51,12 +51,12 @@
       "updatedAt": 1765000000000,
       "sourceSessionId": "…", // 可选：初始生成/整理时记下来源
       "sourceTitle": "…",
-      "origin": "initial" // initial | auto | manual
-    }
+      "origin": "initial", // initial | auto | manual
+    },
   ],
   "createdAt": 1765000000000,
   "updatedAt": 1765000000000,
-  "generatedAt": 1765000000000
+  "generatedAt": 1765000000000,
 }
 ```
 
@@ -68,7 +68,7 @@
 
 1. 条目 ≤ 12 条时全量，否则按问题关键词（英文词 + 中文二字词）匹配、类型权重（要求 > 偏好 > 项目 > 事实）、时间新鲜度打分，取前 12 条；
 2. 画像全量，整体预算约 3200 字；
-3. 拼成一段说明附加在 `system` 里：用户系统提示词 → 记忆 → 官方检索结果（三种协议形态一致，OpenAI 仍只有一条 `system` 消息）；
+3. 拼成一段说明附加在 `system` 里：用户系统提示词 → 记忆 → 官方检索结果（各协议一致：OpenAI Chat Completions 仍只有一条 `system` 消息，Responses 放进 `instructions`）；
 4. 本轮实际注入的条目快照记在回答的 `memoryRead` 字段，历史回看时可见。
 
 没有任何画像与条目时不会往请求里加东西。
@@ -114,15 +114,15 @@
 
 ## 开发者位置
 
-| 文件                                      | 职责                                       |
-| ----------------------------------------- | ------------------------------------------ |
-| `src/services/memory/types.ts`            | 数据结构、限制                             |
-| `src/services/memory/doc.ts`              | 规范化、条目操作、注入选择（纯函数）       |
-| `src/services/memory/prompts.ts`          | 整理/初始/画像提示词与 JSON 契约           |
-| `src/services/memory/request.ts`          | 三种形态的一次性补全、JSON 容错解析        |
-| `src/services/memory/store.ts`            | zustand 状态、落盘队列、初始生成、整理     |
-| `src/services/memory/index.ts`            | 对外入口                                   |
-| `src/components/settings/MemorySettings.tsx` | 设置分组与弹窗                          |
-| `src/components/messages/MemoryArea.tsx`  | 回答上方的记忆时间线行                     |
+| 文件                                         | 职责                                   |
+| -------------------------------------------- | -------------------------------------- |
+| `src/services/memory/types.ts`               | 数据结构、限制                         |
+| `src/services/memory/doc.ts`                 | 规范化、条目操作、注入选择（纯函数）   |
+| `src/services/memory/prompts.ts`             | 整理/初始/画像提示词与 JSON 契约       |
+| `src/services/memory/request.ts`             | 四种协议的一次性补全、JSON 容错解析    |
+| `src/services/memory/store.ts`               | zustand 状态、落盘队列、初始生成、整理 |
+| `src/services/memory/index.ts`               | 对外入口                               |
+| `src/components/settings/MemorySettings.tsx` | 设置分组与弹窗                         |
+| `src/components/messages/MemoryArea.tsx`     | 回答上方的记忆时间线行                 |
 
 服务端只负责原样存取（`/api/memory`），不解析文档内容。

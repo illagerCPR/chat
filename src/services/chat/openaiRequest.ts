@@ -1,30 +1,16 @@
 import { ApiError } from '../api/client.js'
 import type { OpenAiChatRequest, OpenAiContentPart, OpenAiMessage } from '../api/openai.js'
-import { resolveSystemPrompt, type Provider } from '../providers.js'
-import { resizeUploadImage } from '../../utils/resizeUploadImage.js'
+import { openAiSessionField, resolveSystemPrompt, type Provider } from '../providers.js'
 import { getContextRounds, getReplyText } from './reply.js'
 import type { FileAttachment, Message, UserMessage } from './types.js'
+import { INLINE_BUDGET, loadImageDataUrl } from './inlineImage.js'
 
 /**
- * 把会话转成 OpenAI 兼容协议的请求体。
+ * 把会话转成 OpenAI Chat Completions 兼容协议的请求体。
  * 该协议没有 Files API、latest_reminder 角色、服务端工具与 assistant 预填充，
  * 所以只保留「文本 + 图片」：图片从本地原件读取（发送前已缩到长边 4096），编码成 data URL 内联。
  * 智能搜索由官方检索预取完成，结果以首条 system 消息注入。
  */
-
-/** 一次请求内联图片的总字节上限；超出预算时优先保留最新的图片 */
-const INLINE_BUDGET = 20 * 1024 * 1024
-
-/** btoa 逐段处理，避免超长图片一次展开成参数字符串 */
-const BASE64_CHUNK = 0x8000
-
-const toBase64 = (bytes: Uint8Array): string => {
-  let binary = ''
-  for (let i = 0; i < bytes.length; i += BASE64_CHUNK) {
-    binary += String.fromCharCode(...Array.from(bytes.subarray(i, i + BASE64_CHUNK)))
-  }
-  return btoa(binary)
-}
 
 /** 图片读本地原件，按上传时同一套规则缩放到长边上限后编码成 data URL */
 const loadImagePart = async (
@@ -32,19 +18,8 @@ const loadImagePart = async (
   loadBlob: (id: string) => Promise<Blob | undefined>,
   signal: AbortSignal
 ): Promise<OpenAiContentPart | null> => {
-  signal.throwIfAborted()
-  const blob = await loadBlob(file.id).catch(() => undefined)
-  if (!blob) {
-    // 本地没有原件（导入的历史附件只有元数据），这张图不进入请求
-    return null
-  }
-  const mimeType = file.mimeType || blob.type || 'image/png'
-  const source = new File([blob], file.name, { type: mimeType })
-  const resized = await resizeUploadImage(source, signal)
-  signal.throwIfAborted()
-  const bytes = new Uint8Array(await resized.arrayBuffer())
-  const type = resized.type || mimeType
-  return { type: 'image_url', image_url: { url: `data:${type};base64,${toBase64(bytes)}` } }
+  const url = await loadImageDataUrl(file, loadBlob, signal)
+  return url === null ? null : { type: 'image_url', image_url: { url } }
 }
 
 /** 文本与图片合成消息内容；纯文本时用字符串，兼容不认识内容块的旧端点 */
@@ -65,6 +40,10 @@ export type OpenAiRequestContext = {
   context?: string
   /** 本轮注入的长期记忆；与系统提示词、检索结果合成同一条 system */
   memoryContext?: string
+  /** 本轮是否开启深度思考；开启时发送 reasoning_effort */
+  thinking?: boolean
+  /** 当前对话的会话 ID，会话 ID 兼容开启时写入 prompt_cache_key */
+  sessionId?: string
 }
 
 /**
@@ -73,7 +52,7 @@ export type OpenAiRequestContext = {
  */
 export const createOpenAiRequest = async (
   provider: Provider,
-  { history, question, context, memoryContext }: OpenAiRequestContext,
+  { history, question, context, memoryContext, thinking, sessionId }: OpenAiRequestContext,
   loadBlob: (id: string) => Promise<Blob | undefined>,
   signal: AbortSignal
 ): Promise<OpenAiChatRequest> => {
@@ -138,5 +117,7 @@ export const createOpenAiRequest = async (
     messages,
     stream: true,
     stream_options: { include_usage: true },
+    ...(thinking ? { reasoning_effort: 'medium' as const } : {}),
+    ...openAiSessionField(provider, sessionId),
   }
 }

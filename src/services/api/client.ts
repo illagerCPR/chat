@@ -1,12 +1,12 @@
 import { translate, type TranslationMessage } from '../../i18n/index.js'
 import {
-  chatUrl,
   getActiveProvider,
-  getProviderShape,
   modelsUrl,
-  resolveEndpoint,
+  resolveAnthropicEndpoint,
+  resolveDeepSeekEndpoint,
   type ProviderProtocol,
 } from '../providers.js'
+import { createId } from '../../utils/id.js'
 import { resizeUploadImage } from '../../utils/resizeUploadImage.js'
 import { readMessageEvent } from './parseEvent.js'
 import { readServerSentEvents } from './sse.js'
@@ -18,11 +18,8 @@ import type {
   MessageStreamEvent,
 } from './types.js'
 
-/** 当前提供商按地址解析后的请求地址；形态决定扩展字段与附件方式 */
-const endpoint = () => resolveEndpoint(getActiveProvider().baseUrl)
-/** 上传类接口只在 DeepSeek 形态使用，等价的布尔判断收在一处 */
-const activeShape = (): 'deepseek' | 'anthropic' =>
-  getProviderShape(getActiveProvider()) === 'anthropic' ? 'anthropic' : 'deepseek'
+/** 上传类接口只在 DeepSeek 协议使用，地址固定按 DeepSeek 扩展接口解析 */
+const uploadEndpoint = () => resolveDeepSeekEndpoint(getActiveProvider().baseUrl)
 /** 引用 Files API 上传的图片、调用 Anthropic 兼容 Files API 时必须携带 */
 const FILES_BETA = 'files-api-2025-04-14'
 /** 标准 Anthropic 接口要求携带的 API 版本头 */
@@ -108,9 +105,14 @@ const standardAnthropicHeaders = (apiKey: string): Record<string, string> => ({
 /** 查模型列表用的头：标准 Anthropic 形态与聊天接口一致，其余只发 Bearer */
 export const modelHeaders = (
   apiKey: string,
-  shape: 'deepseek' | 'anthropic' | 'openai'
+  protocol: ProviderProtocol,
+  sessionIdCompat = false
 ): Record<string, string> =>
-  shape === 'anthropic' ? standardAnthropicHeaders(apiKey) : bearerHeaders(apiKey)
+  protocol === 'anthropic'
+    ? sessionIdCompat
+      ? bearerHeaders(apiKey)
+      : standardAnthropicHeaders(apiKey)
+    : bearerHeaders(apiKey)
 
 /**
  * Anthropic 格式的鉴权头，按端点形态选择：
@@ -120,10 +122,13 @@ export const modelHeaders = (
 const anthropicHeaders = (
   shape: 'deepseek' | 'anthropic',
   apiKey: string,
-  beta: boolean
+  beta: boolean,
+  sessionIdCompat = false
 ): Record<string, string> => {
   if (shape === 'anthropic') {
-    return standardAnthropicHeaders(apiKey)
+    // 会话 ID 兼容针对浏览器直连的提供商（如 CommandCode）：CORS 预检只放行
+    // Content-Type 与 Authorization，因此只发 Bearer，不带 x-api-key 和 anthropic-version。
+    return sessionIdCompat ? bearerHeaders(apiKey) : standardAnthropicHeaders(apiKey)
   }
   return {
     ...(apiKey === '' ? {} : { 'x-api-key': apiKey }),
@@ -137,20 +142,27 @@ const anthropicHeaders = (
  * baseUrl 与协议由调用方给出，用于校验尚未保存的提供商；OpenAI 兼容端点需要补 /v1。
  * 标准 Anthropic 形态的网关未必实现 /models：遇到 404/405 时改用一次极短的 /messages 请求确认鉴权。
  */
-export const verifyApiKey = async (
-  baseUrl: string,
-  apiKey: string,
-  model: string,
-  protocol: ProviderProtocol,
+export type VerifyApiKeyOptions = {
+  baseUrl: string
+  apiKey: string
+  model: string
+  protocol: ProviderProtocol
+  sessionIdCompat?: boolean
   signal?: AbortSignal
-): Promise<void> => {
-  const resolved = resolveEndpoint(baseUrl)
-  // 标准 Anthropic 网关的 /models 同样要 anthropic-version 与 x-api-key，不能只发 Bearer
-  const shape = protocol === 'openai' ? 'openai' : resolved.shape
+}
+
+export const verifyApiKey = async ({
+  baseUrl,
+  apiKey,
+  model,
+  protocol,
+  sessionIdCompat = false,
+  signal,
+}: VerifyApiKeyOptions): Promise<void> => {
   try {
     await request(modelsUrl(baseUrl, protocol), {
       method: 'GET',
-      headers: modelHeaders(apiKey, shape),
+      headers: modelHeaders(apiKey, protocol, sessionIdCompat),
       signal,
     })
     return
@@ -158,20 +170,24 @@ export const verifyApiKey = async (
     const missingModels =
       error instanceof ApiError &&
       (error.status === 404 || error.status === 405) &&
-      protocol === 'deepseek' &&
-      resolved.shape === 'anthropic'
+      protocol === 'anthropic'
     if (!missingModels) {
       throw error
     }
   }
   try {
+    const resolved = resolveAnthropicEndpoint(baseUrl)
     await request(resolved.messages, {
       method: 'POST',
-      headers: { ...standardAnthropicHeaders(apiKey), 'Content-Type': 'application/json' },
+      headers: {
+        ...(sessionIdCompat ? bearerHeaders(apiKey) : standardAnthropicHeaders(apiKey)),
+        'Content-Type': 'application/json',
+      },
       body: JSON.stringify({
         model,
         max_tokens: 16,
         messages: [{ role: 'user', content: 'ping' }],
+        ...(sessionIdCompat ? { metadata: { user_id: createId() } } : {}),
       }),
       signal,
     })
@@ -201,9 +217,9 @@ export const uploadFile = async (
     form.append('purpose', purpose)
   }
   form.append('file', purpose === null ? await resizeUploadImage(file, signal) : file)
-  const response = await request(endpoint().files, {
+  const response = await request(uploadEndpoint().files, {
     method: 'POST',
-    headers: anthropicHeaders(activeShape(), apiKey, true),
+    headers: anthropicHeaders('deepseek', apiKey, true),
     body: form,
     signal,
   })
@@ -212,9 +228,9 @@ export const uploadFile = async (
 
 /** DELETE /anthropic/v1/files/{file_id} */
 export const deleteFile = async (apiKey: string, fileId: string): Promise<void> => {
-  await request(`${endpoint().files}/${encodeURIComponent(fileId)}`, {
+  await request(`${uploadEndpoint().files}/${encodeURIComponent(fileId)}`, {
     method: 'DELETE',
-    headers: anthropicHeaders(activeShape(), apiKey, true),
+    headers: anthropicHeaders('deepseek', apiKey, true),
   })
 }
 
@@ -233,13 +249,16 @@ export async function* streamMessage(
   baseUrl: string,
   apiKey: string,
   body: CreateMessageRequest,
-  signal: AbortSignal
+  signal: AbortSignal,
+  protocol: 'deepseek' | 'anthropic' = 'deepseek',
+  sessionIdCompat = false
 ): AsyncGenerator<MessageStreamEvent> {
-  const resolved = resolveEndpoint(baseUrl)
-  const response = await request(chatUrl(baseUrl, 'deepseek'), {
+  const resolved =
+    protocol === 'anthropic' ? resolveAnthropicEndpoint(baseUrl) : resolveDeepSeekEndpoint(baseUrl)
+  const response = await request(resolved.messages, {
     method: 'POST',
     headers: {
-      ...anthropicHeaders(resolved.shape, apiKey, hasFile(body)),
+      ...anthropicHeaders(protocol, apiKey, hasFile(body), sessionIdCompat),
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
     },

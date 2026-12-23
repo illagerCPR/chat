@@ -1,7 +1,13 @@
 import { streamMessage } from '../api/client.js'
 import { streamOpenAiMessage } from '../api/openai.js'
-import type { CreateMessageRequest } from '../api/types.js'
-import { getProviderShape, type Provider } from '../providers.js'
+import { streamResponsesMessage } from '../api/responses.js'
+import type { CreateMessageRequest, MessageStreamEvent } from '../api/types.js'
+import {
+  anthropicSessionField,
+  getProviderShape,
+  openAiSessionField,
+  type Provider,
+} from '../providers.js'
 import { applyEvent, getReplyText } from './reply.js'
 import type { AssistantMessage } from './types.js'
 
@@ -73,34 +79,54 @@ export const requestSessionTitle = async (
   provider: Provider,
   question: string,
   answer: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  sessionId?: string
 ): Promise<string> => {
   const prompt = createPrompt(question, answer)
   const shape = getProviderShape(provider)
-  const events =
-    shape === 'openai'
-      ? streamOpenAiMessage(
-          provider.apiKey,
-          provider.baseUrl,
-          {
-            model: provider.model,
-            messages: [{ role: 'user', content: prompt }],
-            stream: true,
-            stream_options: { include_usage: true },
-          },
-          signal
-        )
-      : streamMessage(
-          provider.baseUrl,
-          provider.apiKey,
-          {
-            model: provider.model,
-            // 标准 Anthropic 接口必填；DeepSeek 扩展接口不传
-            ...(shape === 'anthropic' ? { max_tokens: TITLE_MAX_TOKENS } : {}),
-            messages: [{ role: 'user', content: prompt }],
-          } satisfies CreateMessageRequest,
-          signal
-        )
+  let events: AsyncGenerator<MessageStreamEvent>
+  if (shape === 'openai') {
+    events = streamOpenAiMessage(
+      provider.apiKey,
+      provider.baseUrl,
+      {
+        model: provider.model,
+        messages: [{ role: 'user', content: prompt }],
+        stream: true,
+        stream_options: { include_usage: true },
+        ...openAiSessionField(provider, sessionId),
+      },
+      signal
+    )
+  } else if (shape === 'responses') {
+    events = streamResponsesMessage(
+      provider.apiKey,
+      provider.baseUrl,
+      {
+        model: provider.model,
+        input: [{ role: 'user', content: prompt }],
+        stream: true,
+        ...openAiSessionField(provider, sessionId),
+      },
+      signal
+    )
+  } else {
+    const protocol = shape === 'anthropic' ? 'anthropic' : 'deepseek'
+    events = streamMessage(
+      provider.baseUrl,
+      provider.apiKey,
+      {
+        model: provider.model,
+        // 标准 Anthropic 接口必填；DeepSeek 扩展接口不传
+        ...(shape === 'anthropic' ? { max_tokens: TITLE_MAX_TOKENS } : {}),
+        messages: [{ role: 'user', content: prompt }],
+        ...anthropicSessionField(provider, sessionId),
+      } satisfies CreateMessageRequest,
+      signal,
+      protocol,
+      provider.sessionIdCompat
+    )
+  }
   const blockIndexes = new Map<number, number>()
   let reply = createScratch(provider)
   for await (const event of events) {

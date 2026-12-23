@@ -17,21 +17,21 @@ pnpm dev
 
 ## 命令
 
-| 命令                            | 用途                                          |
-| ------------------------------- | --------------------------------------------- |
-| `pnpm dev`                      | 开发服务器（8090，`/api` 代理到 3000）        |
-| `pnpm dev:server`               | 内置存储服务（`CHAT_DATA_DIR=.data`）         |
-| `pnpm dev:cf`                   | 本地 Cloudflare（wrangler 的本地 D1/R2）      |
-| `pnpm deploy:cf`                | 发布 Worker（含前端产物）                     |
-| `pnpm db:migrate:local`         | 应用 D1 迁移（本地）                          |
-| `pnpm db:migrate:remote`        | 应用 D1 迁移（线上）                          |
-| `pnpm build`                    | 构建到 `dist/`                                |
-| `pnpm start`                    | 运行构建产物 + 存储服务（默认 3000）          |
-| `pnpm type` / `pnpm lint`       | 类型检查 / oxlint                             |
-| `pnpm format`                   | oxfmt 格式化整个仓库                          |
-| `pnpm android:sync`             | 构建并把 `dist/` 同步进 Android 工程          |
-| `pnpm android:build`            | 构建 debug APK                                |
-| `pnpm android:open`             | 用 Android Studio 打开 `android/`             |
+| 命令                      | 用途                                     |
+| ------------------------- | ---------------------------------------- |
+| `pnpm dev`                | 开发服务器（8090，`/api` 代理到 3000）   |
+| `pnpm dev:server`         | 内置存储服务（`CHAT_DATA_DIR=.data`）    |
+| `pnpm dev:cf`             | 本地 Cloudflare（wrangler 的本地 D1/R2） |
+| `pnpm deploy:cf`          | 发布 Worker（含前端产物）                |
+| `pnpm db:migrate:local`   | 应用 D1 迁移（本地）                     |
+| `pnpm db:migrate:remote`  | 应用 D1 迁移（线上）                     |
+| `pnpm build`              | 构建到 `dist/`                           |
+| `pnpm start`              | 运行构建产物 + 存储服务（默认 3000）     |
+| `pnpm type` / `pnpm lint` | 类型检查 / oxlint                        |
+| `pnpm format`             | oxfmt 格式化整个仓库                     |
+| `pnpm android:sync`       | 构建并把 `dist/` 同步进 Android 工程     |
+| `pnpm android:build`      | 构建 debug APK                           |
+| `pnpm android:open`       | 用 Android Studio 打开 `android/`        |
 
 ## 三种存储本地联调
 
@@ -53,7 +53,7 @@ pnpm exec wrangler dev --port 3000
 
 记忆整理、初始画像、标题生成都会产生真实请求。本地验证时可以起一个 mock：
 
-1. 实现 `POST /anthropic/v1/messages`（SSE）与 `POST /v1/chat/completions`（SSE），`GET /models` 返回任意模型；
+1. 实现 `POST /anthropic/v1/messages`（SSE）、`POST /v1/chat/completions`（SSE）与 `POST /v1/responses`（SSE），`GET /models` 返回任意模型；
 2. 按请求里的 `system` 内容区分「记忆整理 / 初始画像 / 用户画像 / 普通聊天」，分别返回约定的 JSON 或文本；
 3. 用 `API_ORIGIN=http://127.0.0.1:3322 pnpm dev`（或 `pnpm build`）把内置 DeepSeek 指向 mock。
 

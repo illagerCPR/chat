@@ -7,6 +7,7 @@ import { Select } from '../base/Select.js'
 import { listModels } from '../../services/api/models.js'
 import {
   addProvider,
+  PROVIDER_PRESETS,
   chatUrl,
   getProviderShape,
   isCapabilitySupported,
@@ -36,7 +37,9 @@ const CAPABILITIES: { key: keyof ProviderCapabilities; label: TranslationKey }[]
 
 const PROTOCOLS: { value: ProviderProtocol; label: TranslationKey }[] = [
   { value: 'deepseek', label: 'providerProtocolDeepseek' },
+  { value: 'anthropic', label: 'providerProtocolAnthropic' },
   { value: 'openai', label: 'providerProtocolOpenai' },
+  { value: 'openai-responses', label: 'providerProtocolOpenaiResponses' },
 ]
 
 const Field = ({ label, children }: { label: string; children: ReactNode }) => (
@@ -154,6 +157,23 @@ const ProviderEditor = ({ provider }: { provider: Provider }) => {
         </div>
         <div className={styles.description}>{t('providerProtocolHint')}</div>
       </Field>
+      {provider.builtin ? null : (
+        <div className={styles.providerField}>
+          <div className={styles.providerCapabilityList}>
+            <label className={styles.providerCapability}>
+              <input
+                type="checkbox"
+                checked={provider.sessionIdCompat}
+                onChange={(event) =>
+                  updateProvider(provider.id, { sessionIdCompat: event.target.checked })
+                }
+              />
+              {t('providerSessionIdCompat')}
+            </label>
+          </div>
+          <div className={styles.description}>{t('providerSessionIdCompatHint')}</div>
+        </div>
+      )}
       <Field label={t('providerBaseUrlLabel')}>
         <input
           className={clsx(styles.providerInput, urlError && styles.inputError)}
@@ -187,7 +207,9 @@ const ProviderEditor = ({ provider }: { provider: Provider }) => {
                 ? 'providerModelPlaceholderOpenai'
                 : shape === 'anthropic'
                   ? 'providerModelPlaceholderAnthropic'
-                  : 'providerModelPlaceholder'
+                  : shape === 'responses'
+                    ? 'providerModelPlaceholderOpenaiResponses'
+                    : 'providerModelPlaceholder'
             )}
             autoComplete="off"
             spellCheck={false}
@@ -261,7 +283,9 @@ const ProviderEditor = ({ provider }: { provider: Provider }) => {
             ? 'providerEndpointHintOpenai'
             : shape === 'anthropic'
               ? 'providerEndpointHintAnthropic'
-              : 'providerEndpointHint'
+              : shape === 'responses'
+                ? 'providerEndpointHintResponses'
+                : 'providerEndpointHint'
         )}
       </div>
     </div>
@@ -316,6 +340,22 @@ export const ProviderSettings = () => {
         <span aria-hidden>+</span>
         {t('providerAdd')}
       </button>
+      {PROVIDER_PRESETS.length > 0 ? (
+        <div className={styles.providerPresets}>
+          <span className={styles.providerPresetLabel}>{t('providerPresetsLabel')}</span>
+          {PROVIDER_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              className={styles.providerPreset}
+              onClick={() => addProvider(preset.name, preset)}
+            >
+              <span aria-hidden>+</span>
+              {preset.name}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <ProviderEditor key={active.id} provider={active} />
       <OfficialKeyField />
     </>

@@ -19,7 +19,14 @@ export const ApiKeyField = ({ provider }: { provider: Provider }) => {
   // 键盘校验需要一个可用的地址；地址还没填好时先提示，不让用户白等一次失败
   const addressReady = isValidBaseUrl(provider.baseUrl)
   const form = useApiKeyForm({
-    verify: (apiKey) => verifyApiKey(provider.baseUrl, apiKey, provider.model, provider.protocol),
+    verify: (apiKey) =>
+      verifyApiKey({
+        baseUrl: provider.baseUrl,
+        apiKey,
+        model: provider.model,
+        protocol: provider.protocol,
+        sessionIdCompat: provider.sessionIdCompat,
+      }),
     save: (apiKey) => setProviderApiKey(provider.id, apiKey),
     ready: addressReady,
     onSaved: () => setEditing(false),
