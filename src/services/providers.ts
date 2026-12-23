@@ -4,8 +4,8 @@ import { createId } from '../utils/id.js'
 /**
  * 提供商是一套完整的 API 配置（地址、Key、模型、协议与能力）。
  * 内置的 DeepSeek 不可删除，名称、地址、模型与协议固定，只能改 Key、系统提示词与能力。
- * 自定义提供商可以指向任何实现 DeepSeek 协议（Anthropic 兼容格式）或 OpenAI 兼容协议
- * （/v1/chat/completions）的端点。
+ * 自定义提供商可以指向 DeepSeek 扩展接口、标准 Anthropic Messages API、
+ * OpenAI Chat Completions（/v1/chat/completions）或 OpenAI Responses（/v1/responses）端点。
  */
 
 /** 构建期注入的 API 地址，内置 DeepSeek 的默认值 */
@@ -18,10 +18,12 @@ export const BUILTIN_MODEL = 'deepseek-flash'
 
 /**
  * 协议决定请求路径与请求体形状：
- * - deepseek：DeepSeek 的 Anthropic 兼容接口，支持附件、搜索、语音与余额；
- * - openai：/v1/chat/completions，只支持聊天与图片内联，其余能力由协议表限定。
+ * - deepseek：DeepSeek 的 Anthropic 扩展接口，支持附件、搜索、语音与余额；
+ * - anthropic：标准 Anthropic Messages API；
+ * - openai：OpenAI Chat Completions（/v1/chat/completions）；
+ * - openai-responses：OpenAI Responses（/v1/responses）。
  */
-export type ProviderProtocol = 'deepseek' | 'openai'
+export type ProviderProtocol = 'deepseek' | 'anthropic' | 'openai' | 'openai-responses'
 
 /** 端点实际支持的能力，界面据此显隐；聊天恒可用，不设开关 */
 export type ProviderCapabilities = {
@@ -52,6 +54,12 @@ export type Provider = {
   protocol: ProviderProtocol
   capabilities: ProviderCapabilities
   /**
+   * 会话 ID 兼容：为 CommandCode 等要求每个对话携带稳定会话 ID 的提供商用。
+   * 开启后请求体携带当前对话的会话 ID（OpenAI 协议用 prompt_cache_key，
+   * Anthropic 系用 metadata.user_id），Anthropic 协议还只发浏览器跨域可放行的鉴权头。
+   */
+  sessionIdCompat: boolean
+  /**
    * 系统提示词：null 表示用默认值（内置 DeepSeek 为身份说明，自定义端点为空），
    * 空串表示用户明确选择不发送 system。
    */
@@ -69,21 +77,21 @@ export type ProvidersState = {
 }
 
 /**
- * 端点的实际形态，由协议与地址共同决定：
+ * 端点的实际形态，由协议直接决定：
  * - deepseek：DeepSeek 的 Anthropic 兼容接口，收发扩展字段并走 Files API；
- * - anthropic：标准的 Anthropic Messages API（第三方网关多为这一种）；
- * - openai：/v1/chat/completions。
+ * - anthropic：标准的 Anthropic Messages API；
+ * - openai：/v1/chat/completions；
+ * - responses：/v1/responses。
  */
-export type ProviderShape = 'deepseek' | 'anthropic' | 'openai'
+export type ProviderShape = 'deepseek' | 'anthropic' | 'openai' | 'responses'
 
 /** 解析后的请求地址：形态决定扩展字段、附件方式与模型列表位置 */
 export type ResolvedEndpoint = {
   /** 聊天与附件接口的前缀，如 https://host/anthropic/v1 */
   base: string
-  shape: 'deepseek' | 'anthropic'
   messages: string
   files: string
-  /** 模型列表：DeepSeek 在站点根，Anthropic 兼容在版本前缀下 */
+  /** 模型列表：DeepSeek 在站点根，其余协议在版本前缀下 */
   models: string
 }
 
@@ -100,7 +108,9 @@ export const resolveSystemPrompt = (provider: Provider): string =>
 
 const STORAGE_KEY = 'chat-demo:providers'
 /** 存档结构版本：低于当前版本的存档在加载时做一次性迁移 */
-const STORAGE_SCHEMA = 4
+const STORAGE_SCHEMA = 5
+/** 0.6.3 把 Anthropic 兼容从 DeepSeek 兼容里拆出来的存档版本 */
+const SCHEMA_PROTOCOL_SPLIT = 5
 /** 0.3.3 打开 OpenAI 端点三项能力的存档版本；低于它的存档才做那次迁移 */
 const SCHEMA_OPENAI_CAPABILITIES = 3
 /** 0.2.x 把 API Key 单独存在这个键，升级后迁移进内置提供商 */
@@ -138,6 +148,7 @@ const SHAPE_CAPABILITIES: Record<ProviderShape, ProviderCapabilities> = {
   deepseek: FULL_CAPABILITIES,
   anthropic: { files: false, thinking: true, search: true, speech: true, balance: true },
   openai: { files: true, thinking: true, search: true, speech: true, balance: true },
+  responses: { files: true, thinking: true, search: true, speech: true, balance: true },
 }
 
 /**
@@ -191,6 +202,14 @@ const readProvider = (value: unknown): Provider | null => {
     return null
   }
   const builtin = value.id === BUILTIN_PROVIDER_ID
+  const protocol: ProviderProtocol =
+    !builtin &&
+    (value.protocol === 'deepseek' ||
+      value.protocol === 'anthropic' ||
+      value.protocol === 'openai' ||
+      value.protocol === 'openai-responses')
+      ? value.protocol
+      : 'deepseek'
   return {
     id: value.id,
     // 内置标记只认 id，存档被改成可删除也不会生效
@@ -201,8 +220,9 @@ const readProvider = (value: unknown): Provider | null => {
     apiKey: typeof value.apiKey === 'string' ? value.apiKey : '',
     model: builtin ? BUILTIN_MODEL : value.model,
     // 0.3.0 的存档没有协议字段；内置项始终按 DeepSeek 协议
-    protocol: builtin || value.protocol !== 'openai' ? 'deepseek' : 'openai',
+    protocol: builtin ? 'deepseek' : protocol,
     capabilities: readCapabilities(value.capabilities),
+    sessionIdCompat: !builtin && value.sessionIdCompat === true,
     // 0.4.0 之前的存档没有提示词字段：null 表示用默认值，与「明确清空」区分开
     systemPrompt: typeof value.systemPrompt === 'string' ? value.systemPrompt : null,
   }
@@ -217,6 +237,7 @@ const createBuiltin = (apiKey: string): Provider => ({
   model: BUILTIN_MODEL,
   protocol: 'deepseek',
   capabilities: { ...FULL_CAPABILITIES },
+  sessionIdCompat: false,
   systemPrompt: null,
 })
 
@@ -252,6 +273,34 @@ const migrateOpenAiCapabilities = (providers: Provider[]): Provider[] =>
       : provider
   )
 
+/**
+ * 0.6.3 之前 Anthropic 兼容藏在 DeepSeek 协议里，由地址自动识别：
+ * 站点根或含 /anthropic 的地址按 DeepSeek 扩展接口，其它带路径的地址按标准 Anthropic。
+ * 协议独立后把非内置、当时会被识别成标准 Anthropic 的条目一次性迁到 protocol: 'anthropic'。
+ */
+const legacyAnthropicUrl = (baseUrl: string): boolean => {
+  const cleaned = baseUrl
+    .trim()
+    .replace(/\/+$/, '')
+    .replace(/\/(?:messages?)$/i, '')
+  if (cleaned === '') {
+    return false
+  }
+  try {
+    const path = new URL(cleaned).pathname.replace(/\/+$/, '')
+    return path !== '' && !/\/anthropic(?:\/v\d+[a-z0-9]*)?$/i.test(path)
+  } catch {
+    return false
+  }
+}
+
+const migrateAnthropicProtocol = (providers: Provider[]): Provider[] =>
+  providers.map((provider) =>
+    !provider.builtin && provider.protocol === 'deepseek' && legacyAnthropicUrl(provider.baseUrl)
+      ? { ...provider, protocol: 'anthropic' }
+      : provider
+  )
+
 const readState = (): ProvidersState => {
   const legacyKey = readStorage(LEGACY_API_KEY) ?? ''
   let providers: Provider[] = []
@@ -271,6 +320,9 @@ const readState = (): ProvidersState => {
   }
   if (schema < SCHEMA_OPENAI_CAPABILITIES) {
     providers = migrateOpenAiCapabilities(providers)
+  }
+  if (schema < SCHEMA_PROTOCOL_SPLIT) {
+    providers = migrateAnthropicProtocol(providers)
   }
   providers = withBuiltin(providers, legacyKey)
   return {
@@ -346,9 +398,9 @@ export const isCapabilitySupported = (
   return hasOfficialApiKey()
 }
 
-/** 当前提供商实际使用的形态；OpenAI 兼容协议不参与地址解析 */
+/** 当前提供商实际使用的形态，由协议直接决定 */
 export const getProviderShape = (provider: Provider): ProviderShape =>
-  provider.protocol === 'openai' ? 'openai' : resolveEndpoint(provider.baseUrl).shape
+  provider.protocol === 'openai-responses' ? 'responses' : provider.protocol
 
 /** 官方通道（搜索、语音、余额）的地址，不受当前提供商影响 */
 export const OFFICIAL_BASE_URL = DEFAULT_BASE_URL
@@ -418,17 +470,41 @@ export const setProviderApiKey = (id: string, apiKey: string) => {
   updateProvider(id, { apiKey })
 }
 
+/** 预设提供商：填好常用协议与地址，用户只需补 API Key */
+export type ProviderPreset = {
+  id: string
+  name: string
+  baseUrl: string
+  protocol: ProviderProtocol
+  model: string
+  sessionIdCompat: boolean
+}
+
+export const PROVIDER_PRESETS: ProviderPreset[] = [
+  {
+    id: 'command-code',
+    name: 'Command Code',
+    baseUrl: 'https://api.commandcode.ai/provider/v1',
+    protocol: 'openai',
+    model: 'deepseek/deepseek-v4.1-flash',
+    sessionIdCompat: true,
+  },
+]
+
 /** 新建自定义提供商并立即选中；名字由调用方按当前语言提供 */
-export const addProvider = (name: string): string => {
+export const addProvider = (name: string, preset?: ProviderPreset): string => {
   const provider: Provider = {
     id: `p-${createId()}`,
     name,
     builtin: false,
-    baseUrl: '',
+    baseUrl: preset?.baseUrl ?? '',
     apiKey: '',
-    model: BUILTIN_MODEL,
-    protocol: 'deepseek',
-    capabilities: { ...CUSTOM_CAPABILITIES },
+    model: preset?.model ?? '',
+    // 新建自定义提供商默认使用 OpenAI Chat Completions 兼容
+    protocol: preset?.protocol ?? 'openai',
+    // 与旧版选中第三方地址后的效果一致：联网搜索、语音与余额默认开启
+    capabilities: { ...CUSTOM_CAPABILITIES, search: true, speech: true, balance: true },
+    sessionIdCompat: preset?.sessionIdCompat ?? false,
     systemPrompt: null,
   }
   commit({
@@ -470,11 +546,12 @@ export const isValidBaseUrl = (value: string): boolean => {
 }
 
 /**
- * OpenAI 兼容接口的根地址。`https://x`、`https://x/v1`、`https://x/v1/chat/completions`
- * 三种常见填法都归一到 `https://x/v1`；已经带版本段（v1、v1beta 等）的路径不再重复追加。
+ * OpenAI 接口的根地址。`https://x`、`https://x/v1`、`https://x/v1/chat/completions`、
+ * `https://x/v1/responses` 等常见填法都归一到 `https://x/v1`；已经带版本段（v1、v1beta 等）
+ * 的路径不再重复追加。
  */
 export const openAiBase = (baseUrl: string): string => {
-  const base = normalizeBaseUrl(baseUrl).replace(/\/(?:chat\/)?completions$/i, '')
+  const base = normalizeBaseUrl(baseUrl).replace(/\/(?:(?:chat\/)?completions|responses)$/i, '')
   if (base === '') {
     return ''
   }
@@ -486,18 +563,14 @@ export const openAiBase = (baseUrl: string): string => {
 }
 
 /**
- * 解析请求地址。可填站点根、带路径前缀的基地址，或直接粘贴整条端点：
- * - `https://api.deepseek.com`、`…/anthropic`、`…/anthropic/v1` → DeepSeek 形态，补全 `/anthropic/v1`；
- * - `https://gw.example.com/provider/v1/message(s)` → 去掉端点段，按 Anthropic 形态请求 `…/provider/v1/messages`；
- * - `…/provider/v1`、`…/provider` → Anthropic 形态，缺版本段时补 `/v1`。
- * 根地址仍按 DeepSeek 结构补全（与 0.3.1 之前一致），要标准 Anthropic 形态请明确写到 `/v1`。
+ * DeepSeek 扩展接口的请求地址。可填站点根、带路径前缀的基地址，或直接粘贴整条端点：
+ * 站点根地址与 `/anthropic` 路径补全 `/anthropic/v1`，带版本段的路径原样使用。
  */
-export const resolveEndpoint = (baseUrl: string): ResolvedEndpoint => {
+export const resolveDeepSeekEndpoint = (baseUrl: string): ResolvedEndpoint => {
   // 粘贴整条端点时先摘掉末段，避免拼成 …/messages/messages
   const cleaned = normalizeBaseUrl(baseUrl).replace(/\/(?:messages?)$/i, '')
   const empty: ResolvedEndpoint = {
     base: '',
-    shape: 'deepseek',
     messages: '',
     files: '',
     models: '',
@@ -514,32 +587,116 @@ export const resolveEndpoint = (baseUrl: string): ResolvedEndpoint => {
   const origin = url.origin
   const path = url.pathname.replace(/\/+$/, '')
   // 带 /anthropic 段的地址视为 DeepSeek 形态；根地址同样保持 DeepSeek 结构
-  const deepseek = path === '' || /\/(?:anthropic)(?:\/v\d+[a-z0-9]*)?$/i.test(path)
+  const anthropicStyle = path === '' || /\/(?:anthropic)(?:\/v\d+[a-z0-9]*)?$/i.test(path)
   const versioned = /\/v\d+[a-z0-9]*$/i.test(path)
   const base =
     path === '' ? `${origin}/anthropic/v1` : versioned ? `${origin}${path}` : `${origin}${path}/v1`
   return {
     base,
-    shape: deepseek ? 'deepseek' : 'anthropic',
     messages: `${base}/messages`,
     files: `${base}/files`,
-    models: deepseek ? `${origin}/models` : `${base}/models`,
+    models: anthropicStyle ? `${origin}/models` : `${base}/models`,
   }
 }
 
-/** 对话请求地址：两种协议规则不同，设置页的「实际请求」预览与请求构建共用这一处 */
+/**
+ * 标准 Anthropic Messages API 的请求地址。可填站点根、带版本段的基地址，
+ * 或直接粘贴整条 `/messages` / `/message` 端点；根地址补 `/v1`，版本段原样保留。
+ */
+export const resolveAnthropicEndpoint = (baseUrl: string): ResolvedEndpoint => {
+  const cleaned = normalizeBaseUrl(baseUrl).replace(/\/(?:messages?)$/i, '')
+  const empty: ResolvedEndpoint = {
+    base: '',
+    messages: '',
+    files: '',
+    models: '',
+  }
+  if (cleaned === '') {
+    return empty
+  }
+  let url: URL
+  try {
+    url = new URL(cleaned)
+  } catch {
+    return empty
+  }
+  const origin = url.origin
+  const path = url.pathname.replace(/\/+$/, '')
+  const versioned = /\/v\d+[a-z0-9]*$/i.test(path)
+  const base = path === '' ? `${origin}/v1` : versioned ? `${origin}${path}` : `${origin}${path}/v1`
+  return {
+    base,
+    messages: `${base}/messages`,
+    files: `${base}/files`,
+    models: `${base}/models`,
+  }
+}
+
+/** 对话请求地址：各协议规则不同，设置页的「实际请求」预览与请求构建共用这一处 */
 export const chatUrl = (baseUrl: string, protocol: ProviderProtocol): string => {
-  if (protocol === 'openai') {
-    const base = openAiBase(baseUrl)
-    return base === '' ? '' : `${base}/chat/completions`
+  switch (protocol) {
+    case 'deepseek':
+      return resolveDeepSeekEndpoint(baseUrl).messages
+    case 'anthropic':
+      return resolveAnthropicEndpoint(baseUrl).messages
+    case 'openai': {
+      const base = openAiBase(baseUrl)
+      return base === '' ? '' : `${base}/chat/completions`
+    }
+    case 'openai-responses': {
+      const base = openAiBase(baseUrl)
+      return base === '' ? '' : `${base}/responses`
+    }
   }
-  return resolveEndpoint(baseUrl).messages
 }
 
-/** 拉取模型列表、校验 Key 的地址：两种协议的版本段规则不同 */
-export const modelsUrl = (baseUrl: string, protocol: ProviderProtocol): string =>
-  protocol === 'openai' ? `${openAiBase(baseUrl)}/models` : resolveEndpoint(baseUrl).models
+/** 拉取模型列表、校验 Key 的地址：各协议的版本段规则不同 */
+export const modelsUrl = (baseUrl: string, protocol: ProviderProtocol): string => {
+  switch (protocol) {
+    case 'deepseek':
+      return resolveDeepSeekEndpoint(baseUrl).models
+    case 'anthropic':
+      return resolveAnthropicEndpoint(baseUrl).models
+    case 'openai':
+    case 'openai-responses': {
+      const base = openAiBase(baseUrl)
+      return base === '' ? '' : `${base}/models`
+    }
+  }
+}
 
-/** 可以发起请求：地址有效，且内置项已填 Key（自定义端点允许无鉴权） */
+/**
+ * 会话 ID 兼容：OpenAI 协议在请求体携带 prompt_cache_key。
+ * CommandCode 的文档只说部分客户端把会话 ID 放在请求体里、没有点名字段，
+ * 这里同时带上常见的 session_id / sessionId，确保服务端能读到。
+ */
+export const openAiSessionField = (
+  provider: Provider,
+  sessionId: string | undefined
+): { prompt_cache_key?: string; session_id?: string; sessionId?: string } =>
+  provider.sessionIdCompat && sessionId
+    ? { prompt_cache_key: sessionId, session_id: sessionId, sessionId }
+    : {}
+
+/** 会话 ID 兼容：Anthropic 系协议在请求体携带 metadata.user_id 与通用的 session_id */
+export const anthropicSessionField = (
+  provider: Provider,
+  sessionId: string | undefined
+): {
+  metadata?: { user_id: string; session_id: string }
+  session_id?: string
+  sessionId?: string
+} =>
+  provider.sessionIdCompat && sessionId
+    ? {
+        metadata: { user_id: sessionId, session_id: sessionId },
+        session_id: sessionId,
+        sessionId,
+      }
+    : {}
+
+/** 可以发起请求：地址与模型有效，且内置项已填 Key（自定义端点允许无鉴权） */
 export const isProviderReady = (provider: Provider): boolean =>
-  isValidBaseUrl(provider.baseUrl) && (!provider.builtin || provider.apiKey !== '')
+  isValidBaseUrl(provider.baseUrl) &&
+  provider.model.trim() !== '' &&
+  (!provider.builtin || provider.apiKey !== '')

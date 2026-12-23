@@ -1,16 +1,23 @@
 import type { TranslationMessage } from '../../i18n/index.js'
 import { ApiError, streamMessage } from '../api/client.js'
 import { streamOpenAiMessage, type OpenAiChatRequest } from '../api/openai.js'
+import { streamResponsesMessage, type ResponsesRequest } from '../api/responses.js'
 import type { CreateMessageRequest } from '../api/types.js'
 import type { AssistantMessage } from '../chat/types.js'
 import { applyEvent, getReplyText } from '../chat/reply.js'
-import { getProviderShape, type Provider } from '../providers.js'
+import { createId } from '../../utils/id.js'
+import {
+  anthropicSessionField,
+  getProviderShape,
+  openAiSessionField,
+  type Provider,
+} from '../providers.js'
 import type { MemoryOps } from './types.js'
 
 /**
  * 记忆整理/画像生成所需的「一次性文本补全」：
  * 与聊天共用同一套 SSE 解析，但不挂搜索、标题、工具等扩展字段，
- * 输出只取正文（模型被要求只回 JSON）。三种协议形态各拼一份最小请求。
+ * 输出只取正文（模型被要求只回 JSON）。四种协议形态各拼一份最小请求。
  */
 
 const DEFAULT_MAX_TOKENS = 900
@@ -64,9 +71,12 @@ export type CompletionInput = {
 export const requestCompletion = async (
   provider: Provider,
   { system, user, maxTokens = DEFAULT_MAX_TOKENS, timeoutMs = DEFAULT_TIMEOUT_MS }: CompletionInput,
-  signal: AbortSignal
+  signal: AbortSignal,
+  sessionId?: string
 ): Promise<string> => {
   const shape = getProviderShape(provider)
+  // 一次补全没有外部会话时也要满足要求会话 ID 的端点；同一任务的多批由调用方传入同一个会话 ID
+  const compatSessionId = provider.sessionIdCompat ? (sessionId ?? createId()) : undefined
   const bounded = withTimeout(signal, timeoutMs)
   let scratch = createScratch(provider)
   const blockIndexes = new Map<number, number>()
@@ -80,8 +90,25 @@ export const requestCompletion = async (
         ],
         stream: true,
         stream_options: { include_usage: true },
+        ...openAiSessionField(provider, compatSessionId),
       }
       for await (const event of streamOpenAiMessage(
+        provider.apiKey,
+        provider.baseUrl,
+        body,
+        bounded.signal
+      )) {
+        scratch = applyEvent(scratch, event, Date.now(), blockIndexes)
+      }
+    } else if (shape === 'responses') {
+      const body: ResponsesRequest = {
+        model: provider.model,
+        ...(system === '' ? {} : { instructions: system }),
+        input: [{ role: 'user', content: user }],
+        stream: true,
+        ...openAiSessionField(provider, compatSessionId),
+      }
+      for await (const event of streamResponsesMessage(
         provider.apiKey,
         provider.baseUrl,
         body,
@@ -98,12 +125,15 @@ export const requestCompletion = async (
         ...(shape === 'anthropic' ? { max_tokens: maxTokens } : {}),
         // 只要 JSON，不需要思考；不挂搜索/安全审核等可选扩展，最大限度兼容 DeepSeek 形态的转发端点
         ...(shape === 'deepseek' ? { thinking: { type: 'disabled' } } : {}),
+        ...anthropicSessionField(provider, compatSessionId),
       }
       for await (const event of streamMessage(
         provider.baseUrl,
         provider.apiKey,
         body,
-        bounded.signal
+        bounded.signal,
+        shape === 'anthropic' ? 'anthropic' : 'deepseek',
+        provider.sessionIdCompat
       )) {
         scratch = applyEvent(scratch, event, Date.now(), blockIndexes)
       }

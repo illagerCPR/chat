@@ -26,7 +26,13 @@ export const OfficialKeyField = () => {
   )
   const [editing, setEditing] = useState(false)
   const form = useApiKeyForm({
-    verify: (apiKey) => verifyApiKey(OFFICIAL_BASE_URL, apiKey, BUILTIN_MODEL, 'deepseek'),
+    verify: (apiKey) =>
+      verifyApiKey({
+        baseUrl: OFFICIAL_BASE_URL,
+        apiKey,
+        model: BUILTIN_MODEL,
+        protocol: 'deepseek',
+      }),
     save: setOfficialApiKey,
     ready: true,
     onSaved: () => setEditing(false),

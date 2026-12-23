@@ -182,6 +182,11 @@ export type CreateMessageRequest = {
   messages: MessageParam[]
   /** DeepSeek 用 type 开关；标准 Anthropic 开启思考时还要带 budget_tokens */
   thinking?: { type: 'enabled' | 'disabled'; budget_tokens?: number }
+  /** 标准 Anthropic 元数据；会话 ID 兼容开启时用 user_id/session_id 携带稳定会话 ID */
+  metadata?: { user_id?: string; session_id?: string }
+  /** 部分网关从通用字段读取会话 ID；开启会话 ID 兼容时发送 */
+  session_id?: string
+  sessionId?: string
   tools?: (DeepseekWebSearchTool | DeepseekReadUrlTool)[]
   safety_check?: { level: 'high' }
   title?: { enabled: boolean }

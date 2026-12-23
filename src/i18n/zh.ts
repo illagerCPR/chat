@@ -200,6 +200,7 @@ export const zh = {
   providerListLabel: '提供商列表',
   providerBuiltin: '内置',
   providerAdd: '添加提供商',
+  providerPresetsLabel: '预设',
   providerDefaultName: '自定义提供商',
   providerNameLabel: '名称',
   providerBaseUrlLabel: 'API 地址',
@@ -209,6 +210,7 @@ export const zh = {
   providerModelPlaceholder: '例如 deepseek-flash',
   providerModelPlaceholderOpenai: '例如 gpt-4o-mini',
   providerModelPlaceholderAnthropic: '例如 claude-sonnet-4',
+  providerModelPlaceholderOpenaiResponses: '例如 gpt-4.1-mini',
   providerModelsFetch: '获取模型列表',
   providerModelsLoading: '获取中…',
   providerModelsFailed: '获取模型列表失败，请检查地址与 API Key',
@@ -235,9 +237,14 @@ export const zh = {
     '内置 DeepSeek 固定使用官方地址、模型与协议，只能修改 API Key、系统提示词与支持的功能。',
   providerProtocolLabel: '接口协议',
   providerProtocolDeepseek: 'DeepSeek 兼容',
-  providerProtocolOpenai: 'OpenAI 兼容',
+  providerProtocolAnthropic: 'Anthropic 兼容',
+  providerProtocolOpenai: 'OpenAI Chat Completions 兼容',
+  providerProtocolOpenaiResponses: 'OpenAI Responses 兼容',
   providerProtocolHint:
-    'DeepSeek 兼容的地址会按形态识别：站点根地址与带 /anthropic 的地址按 DeepSeek 扩展接口调用，/v1 等带版本段的地址按标准 Anthropic Messages API 调用。OpenAI 兼容走 /v1/chat/completions，支持聊天与图片内联。第三方端点上的智能搜索会先用官方 Key 检索一次再注入结果，语音与余额固定使用官方服务。内置提供商固定使用 DeepSeek 协议。',
+    'DeepSeek 兼容使用 DeepSeek 的 Anthropic 扩展接口（站点根地址或带 /anthropic 的地址自动补全 /anthropic/v1）；Anthropic 兼容使用标准 Anthropic Messages API（/v1/messages，附件不可用）；OpenAI Chat Completions 兼容走 /v1/chat/completions、OpenAI Responses 兼容走 /v1/responses，两者支持聊天与图片内联。第三方端点上的智能搜索会先用官方 Key 检索一次再注入结果，语音与余额固定使用官方服务。内置提供商固定使用 DeepSeek 协议。',
+  providerSessionIdCompat: '会话 ID 兼容（CommandCode）',
+  providerSessionIdCompatHint:
+    '面向要求会话 ID 的提供商（如 CommandCode）：请求体携带当前对话的稳定会话 ID（OpenAI 协议用 prompt_cache_key，Anthropic 协议用 metadata.user_id，并同时带上 session_id 等通用字段）；Anthropic 协议同时只发送浏览器跨域可放行的 Authorization 头。关闭时请求体不添加这些字段。',
   providerEndpointHint:
     '可填站点根地址（自动补 /anthropic/v1），也可直接粘贴整条 /messages 端点；端点需允许跨域，HTTPS 页面不能直连 http:// 地址。',
   providerEndpointHintAnthropic:
@@ -245,10 +252,12 @@ export const zh = {
   providerEndpointPreview: '实际请求：{url}',
   providerEndpointHintOpenai:
     '填根地址或 /v1 地址均可，客户端会补全 /v1/chat/completions；端点需允许跨域，HTTPS 页面不能直连 http:// 地址。',
+  providerEndpointHintResponses:
+    '填根地址或 /v1 地址均可，客户端会补全 /v1/responses；端点需允许跨域，HTTPS 页面不能直连 http:// 地址。',
   openAiDocumentUnsupported:
     'OpenAI 兼容协议暂不支持文档附件，请改用图片，或切换到 DeepSeek 协议的提供商。',
   anthropicAttachmentUnsupported:
-    '标准 Anthropic 兼容端点暂不支持附件，请先移除附件，或切换到 DeepSeek 结构端点（带 /anthropic 的地址）。',
+    'Anthropic 兼容端点暂不支持附件，请先移除附件，或切换到 DeepSeek 协议的提供商。',
   officialKeyLabel: '官方能力 Key',
   officialKeyHint:
     '联网搜索、语音与余额由 DeepSeek 官方服务提供，与上面选中的提供商无关；留空表示沿用内置 DeepSeek 的 Key。',

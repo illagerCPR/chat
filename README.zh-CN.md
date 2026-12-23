@@ -108,31 +108,35 @@ GitHub Releases 提供已签名的安装包 `ArisChat-X.Y.Z.apk`（minSdk 26）�
 - 简体中文与英文、浅色与深色主题、移动端布局、位置设置、历史导入导出。
 - 可选的服务器端存储：对话与附件持久化到 SQLite 数据卷，可选用访问口令。
 - 长期记忆（默认关闭）：开启时从现有对话生成用户画像，之后每轮自动参考并整理；记忆与会话保存在同一位置，可在设置中查看、编辑、导出。
-- 自定义提供商：可指向 DeepSeek 兼容、标准 Anthropic Messages 或 OpenAI 兼容端点，每条配置有自己的 Key、模型、系统提示词与能力开关；联网搜索、语音与余额固定使用 DeepSeek 官方服务，因此第三方端点上也能用这三项。
+- 自定义提供商：可指向 DeepSeek 兼容、Anthropic 兼容、OpenAI Chat Completions 兼容或 OpenAI Responses 兼容端点，每条配置有自己的 Key、模型、系统提示词与能力开关；联网搜索、语音与余额固定使用 DeepSeek 官方服务，因此第三方端点上也能用这三项。
 
 ## 提供商
 
-设置 → 提供商 里维护一组 API 配置。内置的 DeepSeek 始终存在，地址、模型 ID 与协议固定为官方配置（`/anthropic/v1/messages`、`/anthropic/v1/files`、`/models`），只能修改 API Key、系统提示词与能力开关。新增的自定义提供商可以从两种协议里选一种：
+设置 → 提供商 里维护一组 API 配置。内置的 DeepSeek 始终存在，地址、模型 ID 与协议固定为官方配置（`/anthropic/v1/messages`、`/anthropic/v1/files`、`/models`），只能修改 API Key、系统提示词与能力开关。新增的自定义提供商可以从四种协议里选一种（默认是 OpenAI Chat Completions 兼容）：
 
-- **DeepSeek 兼容**：按地址自动识别是哪一种 Anthropic 兼容接口，设置页地址下方会显示实际请求地址。
-  - 站点根地址或带 `/anthropic` 的地址（如 `https://api.deepseek.com`、`…/anthropic/v1`）：按 DeepSeek 的扩展接口调用，支持附件，联网搜索与链接阅读由端点自己用 DeepSeek 的 server tools 完成。
-  - 带版本段的地址（如 `https://api.example.com/provider/v1`）或直接粘贴的整条端点（`…/v1/messages`、`…/v1/message`）：按标准 Anthropic Messages API 调用，附件不可用，联网搜索改由官方检索完成（见下文）。
-- **OpenAI 兼容**：`POST /v1/chat/completions`，流式返回。地址填根地址或 `/v1` 地址均可，客户端会自动补全 `/v1/chat/completions`。聊天与图片内联都支持：图片以 data URL 发送，端点返回的思考内容（`reasoning_content` 或 `reasoning`）会正常展示。联网搜索由官方检索完成，结果作为首条 `system` 消息注入；语音与余额同样使用官方服务（见下文）。PDF、Word 这类文档附件无法通过该协议发送。「获取模型列表」会用 `GET /v1/models` 填充模型 ID。
+- **DeepSeek 兼容**：使用 DeepSeek 的 Anthropic 扩展接口。站点根地址或带 `/anthropic` 的地址（如 `https://api.deepseek.com`、`…/anthropic/v1`）会自动补全 `/anthropic/v1`，支持附件，联网搜索与链接阅读由端点自己用 DeepSeek 的 server tools 完成。
+- **Anthropic 兼容**：使用标准 Anthropic Messages API（`POST /v1/messages`），带版本段的地址原样保留、直接粘贴的整条 `/messages` 端点会自动剥离；附件不可用，联网搜索改由官方检索完成（见下文）。
+- **OpenAI Chat Completions 兼容**：`POST /v1/chat/completions`，流式返回。地址填根地址或 `/v1` 地址均可，客户端会自动补全 `/v1/chat/completions`。聊天与图片内联都支持：图片以 data URL 发送，端点返回的思考内容（`reasoning_content` 或 `reasoning`）会正常展示。PDF、Word 这类文档附件无法通过该协议发送。
+- **OpenAI Responses 兼容**：`POST /v1/responses`，流式返回，请求体使用 `instructions` + `input`。端点返回的思考摘要会按思考块展示；图片以 data URL 发送，文档附件不可用。
 
-每条提供商有独立的地址、API Key、模型 ID、系统提示词，以及附件、深度思考、联网搜索、语音、余额五个能力开关。只有开启的能力会出现在界面上，未开启的能力不会写进请求体，因此只实现了部分接口的端点也能正常聊天。
+「获取模型列表」会用 `GET /v1/models` 填充模型 ID。每条提供商有独立的地址、API Key、模型 ID、系统提示词，以及附件、深度思考、联网搜索、语音、余额五个能力开关。只有开启的能力会出现在界面上，未开启的能力不会写进请求体，因此只实现了部分接口的端点也能正常聊天。开启深度思考时，会按协议发送对应参数：Chat Completions 用 `reasoning_effort: "medium"`，Responses 用 `reasoning: { "effort": "medium" }`，Anthropic 系协议用 `thinking`。
+
+**会话 ID 兼容（CommandCode）**：面向要求每个对话携带稳定会话 ID 的提供商（如 CommandCode），在提供商编辑器里打开该开关后，请求体携带当前对话的稳定 ID（OpenAI 协议用 `prompt_cache_key`，Anthropic 系协议用 `metadata.user_id`，并同时带上通用的 `session_id` 等字段），Anthropic 协议同时只发送浏览器跨域可放行的 `Authorization: Bearer` 头，避免被浏览器的 CORS 预检拦截。
+
+提供商设置里还提供一个 **Command Code** 预设：一键填好 `https://api.commandcode.ai/provider/v1`、OpenAI Chat Completions 协议与 `deepseek/deepseek-v4.1-flash` 模型，并默认打开会话 ID 兼容；填入 API Key 即可使用，也可以在保持同一地址的情况下把协议切换到 Anthropic 或 OpenAI Responses。
 
 ### 系统提示词
 
 每条提供商的系统提示词单独保存，在「API Key」下方编辑，输入框失焦即保存。默认值按提供商区分：内置 DeepSeek 是「该助手为DeepSeek，由深度求索公司创造。」，其他端点为空——空默认值表示请求里不带 `system`。内置项同样可以改，改过之后右上角的「恢复默认」回到该提供商的默认值。
 
 - 清空并保存表示明确不发送系统提示词，与「使用默认值」是两种状态：只有后者会跟随默认文案的变化。
-- 系统提示词每轮请求都会带上；用第三方端点开启联网搜索时，检索结果会与它拼成同一段 `system`（提示词在前，空行分隔），OpenAI 兼容形态也仍然只有一条 `system` 消息，避免部分网关只认一条。
+- 系统提示词每轮请求都会带上；用第三方端点开启联网搜索时，检索结果会与它拼成同一段 `system`（提示词在前，空行分隔），OpenAI Chat Completions 兼容形态仍然只有一条 `system` 消息，Responses 兼容形态则放进 `instructions`，避免部分网关只认一条。
 
 ### 官方能力
 
 联网搜索、语音（语音输入与朗读）和余额查询由 DeepSeek 官方服务提供，与当前选中的提供商无关——正和第三方模型聊天时，这三项仍然请求 `api.deepseek.com`，使用设置底部的「官方能力 Key」。留空即沿用内置 DeepSeek 的 Key；两者都没有时，这三项在设置里置灰，输入区也不会显示对应按钮。
 
-第三方端点（标准 Anthropic 与 OpenAI 兼容）上的联网搜索是这样实现的：先用官方 Key 做一次检索，把结果整理成上下文附给主请求——标准 Anthropic 形态注入 `system` 字段，OpenAI 形态作为首条 `system` 消息——界面上照常显示来源卡片。检索失败不会中断回答，只会提示本次没有用上检索结果。只有 DeepSeek 结构端点（官方本身或转发到官方的反代）才由端点执行搜索。
+第三方端点（Anthropic、OpenAI Chat Completions 与 OpenAI Responses 兼容）上的联网搜索是这样实现的：先用官方 Key 做一次检索，把结果整理成上下文附给主请求——Anthropic 系协议注入 `system` 字段，Responses 注入 `instructions`，Chat Completions 作为首条 `system` 消息——界面上照常显示来源卡片。检索失败不会中断回答，只会提示本次没有用上检索结果。只有 DeepSeek 兼容端点（官方本身或转发到官方的反代）才由端点执行搜索。
 
 把提供商改成第三方端点时，联网搜索、语音与余额三个开关会自动打开，也可以在设置里单独关掉。
 
@@ -161,18 +165,18 @@ GitHub Releases 提供已签名的安装包 `ArisChat-X.Y.Z.apk`（minSdk 26）�
 
 ## 文档
 
-| 文档                                                | 内容                                             |
-| --------------------------------------------------- | ------------------------------------------------ |
-| [docs/](./docs/README.md)                           | 文档索引                                         |
-| [architecture.md](docs/architecture.md)             | 分层、消息树与流式、提供商形态、记忆通道         |
-| [storage.md](docs/storage.md)                       | 三种存储后端、`/api` 契约、表结构与迁移           |
-| [development.md](docs/development.md)               | 本地开发、存储联调、无费用 mock 与 Android 构建   |
-| [deployment.md](docs/deployment.md)                 | 静态托管、Docker、Cloudflare 的部署与升级         |
-| [memory.md](docs/memory.md)                         | 记忆功能的行为、数据格式、隐私边界                |
-| [android.md](docs/android.md)                       | Android 打包、签名与限制                          |
-| [releases.md](docs/releases.md)                     | 版本号、发版流程与 Release 自动生成               |
-| [history/README.md](src/services/chat/history/README.md) | 历史导入导出的 ZIP 格式                    |
-| [server/README.md](server/README.md)                | 服务端目录分层与两套存储实现的差异                |
+| 文档                                                     | 内容                                            |
+| -------------------------------------------------------- | ----------------------------------------------- |
+| [docs/](./docs/README.md)                                | 文档索引                                        |
+| [architecture.md](docs/architecture.md)                  | 分层、消息树与流式、提供商形态、记忆通道        |
+| [storage.md](docs/storage.md)                            | 三种存储后端、`/api` 契约、表结构与迁移         |
+| [development.md](docs/development.md)                    | 本地开发、存储联调、无费用 mock 与 Android 构建 |
+| [deployment.md](docs/deployment.md)                      | 静态托管、Docker、Cloudflare 的部署与升级       |
+| [memory.md](docs/memory.md)                              | 记忆功能的行为、数据格式、隐私边界              |
+| [android.md](docs/android.md)                            | Android 打包、签名与限制                        |
+| [releases.md](docs/releases.md)                          | 版本号、发版流程与 Release 自动生成             |
+| [history/README.md](src/services/chat/history/README.md) | 历史导入导出的 ZIP 格式                         |
+| [server/README.md](server/README.md)                     | 服务端目录分层与两套存储实现的差异              |
 
 ## 许可证
 

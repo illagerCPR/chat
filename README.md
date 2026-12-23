@@ -108,31 +108,35 @@ Signed builds (`ArisChat-X.Y.Z.apk`, minSdk 26) are attached to GitHub Releases.
 - Simplified Chinese and English, light and dark themes, mobile layouts, location settings, and chat history import and export.
 - Optional server-side storage: conversations and attachments persist in a SQLite data volume, with optional password protection.
 - Long-term memory (off by default): build a user profile from existing chats, then let later conversations consult and update it automatically. Memory lives next to conversations and stays editable and exportable in Settings.
-- Custom providers: point the app at DeepSeek-compatible, standard Anthropic Messages, or OpenAI-compatible endpoints, with per-provider keys, models, system prompts, and capability switches; web search, voice, and balance always use the official DeepSeek service, so they work on third-party endpoints too.
+- Custom providers: point the app at DeepSeek-compatible, Anthropic Messages, OpenAI Chat Completions, or OpenAI Responses endpoints, with per-provider keys, models, system prompts, and capability switches; web search, voice, and balance always use the official DeepSeek service, so they work on third-party endpoints too.
 
 ## Providers
 
-Settings → Providers holds a list of API configurations. The built-in DeepSeek entry is always present, with its URL, model ID, and protocol pinned to the official configuration (`/anthropic/v1/messages`, `/anthropic/v1/files`, `/models`); only its API key, system prompt, and capability switches can change. Additional entries can use either protocol:
+Settings → Providers holds a list of API configurations. The built-in DeepSeek entry is always present, with its URL, model ID, and protocol pinned to the official configuration (`/anthropic/v1/messages`, `/anthropic/v1/files`, `/models`); only its API key, system prompt, and capability switches can change. Additional entries can use one of four protocols (new providers default to OpenAI Chat Completions compatible):
 
-- **DeepSeek compatible** — the URL decides which Anthropic-compatible shape is used, and the editor shows the resulting request URL.
-  - A site root or a path containing `/anthropic` (e.g. `https://api.deepseek.com`, `…/anthropic/v1`) uses the DeepSeek extensions: attachments work, and web search plus link reading run through DeepSeek server tools on the endpoint itself.
-  - A versioned path (e.g. `https://api.example.com/provider/v1`) or a pasted full endpoint (`…/v1/messages`, `…/v1/message`) uses the standard Anthropic Messages API. Attachments are unavailable and web search falls back to the official retrieval described below.
-- **OpenAI compatible** — `POST /v1/chat/completions` with streaming replies. Enter either the root URL or a `/v1` URL; `/v1/chat/completions` is filled in automatically. Chat and inline images are supported: images are sent as data URLs, and reasoning returned by the endpoint (`reasoning_content` or `reasoning`) is displayed. Web search runs through the official retrieval and its result is injected as the first `system` message; voice and balance also use the official service (see below). Document attachments (PDF, Word) cannot be sent over this protocol. **Fetch models** fills the model ID from `GET /v1/models`.
+- **DeepSeek compatible** — DeepSeek's Anthropic extensions. A site root or a path containing `/anthropic` (e.g. `https://api.deepseek.com`, `…/anthropic/v1`) is completed to `/anthropic/v1`: attachments work, and web search plus link reading run through DeepSeek server tools on the endpoint itself.
+- **Anthropic compatible** — the standard Anthropic Messages API (`POST /v1/messages`), with versioned paths and pasted `/messages` endpoints normalized automatically. Attachments are unavailable and web search falls back to the official retrieval described below.
+- **OpenAI Chat Completions compatible** — `POST /v1/chat/completions` with streaming replies. Enter either the root URL or a `/v1` URL; `/v1/chat/completions` is filled in automatically. Chat and inline images are supported: images are sent as data URLs, and reasoning returned by the endpoint (`reasoning_content` or `reasoning`) is displayed. Document attachments (PDF, Word) cannot be sent over this protocol.
+- **OpenAI Responses compatible** — `POST /v1/responses` with streaming replies and `instructions` + `input` request bodies. Reasoning summaries returned by the endpoint are displayed as thinking blocks. Images are sent as data URLs; document attachments are unavailable.
 
-Each provider has its own base URL, API key, model ID, system prompt, and capability switches for attachments, deep thinking, web search, voice, and balance. Only enabled capabilities appear in the interface, and disabled ones are left out of request bodies, so an endpoint that implements a subset of the API keeps working.
+**Fetch models** on any custom provider fills the model ID from `GET /v1/models`. Each provider has its own base URL, API key, model ID, system prompt, and capability switches for attachments, deep thinking, web search, voice, and balance. Only enabled capabilities appear in the interface, and disabled ones are left out of request bodies, so an endpoint that implements a subset of the API keeps working. When deep thinking is on, the app sends the protocol's reasoning parameter: `reasoning_effort: "medium"` for Chat Completions, `reasoning: { "effort": "medium" }` for Responses, and `thinking` for the Anthropic-style protocols.
+
+**Session ID compatibility (CommandCode)** — for providers that require a per-conversation session ID (such as CommandCode), turn on the switch in the provider editor. Requests carry the conversation's stable ID in the request body (`prompt_cache_key` for the OpenAI protocols, `metadata.user_id` for the Anthropic-style protocols, plus generic `session_id` fields), and the Anthropic protocol sends only the browser-CORS-friendly `Authorization: Bearer` header so the app can still call these endpoints directly from the browser.
+
+The provider settings also include a **Command Code** preset: it fills in `https://api.commandcode.ai/provider/v1`, the OpenAI Chat Completions protocol, the `deepseek/deepseek-v4.1-flash` model, and turns Session ID compatibility on. Enter your API key to start using it; you can switch its protocol to Anthropic or OpenAI Responses while keeping the same base URL.
 
 ### System prompt
 
 The system prompt is stored per provider, edited under **API Key**, and saved when the field loses focus. The default depends on the provider: the built-in DeepSeek uses "该助手为DeepSeek，由深度求索公司创造。", while every other endpoint defaults to empty, meaning no `system` is sent. The built-in entry can be edited too; **Restore default** brings its default back.
 
 - Saving an empty prompt means no system prompt is sent at all, which differs from using the default: only the latter follows later changes to the default text.
-- The prompt is sent with every request; with web search enabled on a third-party endpoint the retrieval summary is appended to the same `system` block (prompt first, separated by a blank line). OpenAI-compatible endpoints still carry a single `system` message, so gateways that accept only one keep working.
+- The prompt is sent with every request; with web search enabled on a third-party endpoint the retrieval summary is appended to the same `system` block (prompt first, separated by a blank line). OpenAI Chat Completions-compatible endpoints still carry a single `system` message and Responses-compatible endpoints put it in `instructions`, so gateways that accept only one keep working.
 
 ### Official capabilities
 
 Web search, voice (input and read-aloud), and balance are served by DeepSeek itself, regardless of the provider in use — even while chatting with a third-party model, those requests still go to `api.deepseek.com` with the **official API key** at the bottom of the provider settings. Leave it empty to reuse the built-in DeepSeek key; when neither exists, the three capabilities are greyed out and their controls disappear from the input area.
 
-On third-party endpoints (standard Anthropic and OpenAI compatible), web search runs as a pre-pass: one official retrieval request, then the results are folded into the main request as context — the `system` field for the Anthropic shape, the first `system` message for the OpenAI shape — with source cards shown as usual. A failed retrieval does not interrupt the answer; the app only notes that this round had no search results. Only DeepSeek-shaped endpoints (official, or a proxy that forwards to it) execute search themselves.
+On third-party endpoints (Anthropic, OpenAI Chat Completions, and OpenAI Responses compatible), web search runs as a pre-pass: one official retrieval request, then the results are folded into the main request as context — the `system` field for Anthropic-style protocols, `instructions` for Responses, the first `system` message for Chat Completions — with source cards shown as usual. A failed retrieval does not interrupt the answer; the app only notes that this round had no search results. Only DeepSeek-compatible endpoints (official, or a proxy that forwards to it) execute search themselves.
 
 Switching a provider to a third-party endpoint turns the web search, voice, and balance switches on automatically; each of them can still be turned off in the settings.
 
@@ -161,18 +165,18 @@ Settings → Data → Delete all chats clears all conversations, original attach
 
 ## Documentation
 
-| Document                                                  | Contents                                              |
-| --------------------------------------------------------- | ----------------------------------------------------- |
-| [docs/](./docs/README.md)                                 | Documentation index                                   |
-| [architecture.md](docs/architecture.md)                   | Layers, message tree and streaming, providers, memory  |
-| [storage.md](docs/storage.md)                             | Storage backends, `/api` contract, schema, migrations |
-| [development.md](docs/development.md)                     | Local development, storage setup, mock endpoints, Android build |
-| [deployment.md](docs/deployment.md)                       | Static hosting, Docker, and Cloudflare deployment     |
-| [memory.md](docs/memory.md)                               | Memory behavior, data format, privacy boundaries      |
-| [android.md](docs/android.md)                             | Android packaging, signing, limitations               |
-| [releases.md](docs/releases.md)                           | Versioning and automated release publishing           |
-| [history/README.md](src/services/chat/history/README.md)  | Chat history archive format                           |
-| [server/README.md](server/README.md)                      | Server-side layout and backend differences            |
+| Document                                                 | Contents                                                        |
+| -------------------------------------------------------- | --------------------------------------------------------------- |
+| [docs/](./docs/README.md)                                | Documentation index                                             |
+| [architecture.md](docs/architecture.md)                  | Layers, message tree and streaming, providers, memory           |
+| [storage.md](docs/storage.md)                            | Storage backends, `/api` contract, schema, migrations           |
+| [development.md](docs/development.md)                    | Local development, storage setup, mock endpoints, Android build |
+| [deployment.md](docs/deployment.md)                      | Static hosting, Docker, and Cloudflare deployment               |
+| [memory.md](docs/memory.md)                              | Memory behavior, data format, privacy boundaries                |
+| [android.md](docs/android.md)                            | Android packaging, signing, limitations                         |
+| [releases.md](docs/releases.md)                          | Versioning and automated release publishing                     |
+| [history/README.md](src/services/chat/history/README.md) | Chat history archive format                                     |
+| [server/README.md](server/README.md)                     | Server-side layout and backend differences                      |
 
 ## License
 

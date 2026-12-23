@@ -207,6 +207,7 @@ export const en = {
   providerListLabel: 'Provider list',
   providerBuiltin: 'Built-in',
   providerAdd: 'Add provider',
+  providerPresetsLabel: 'Presets',
   providerDefaultName: 'Custom provider',
   providerNameLabel: 'Name',
   providerBaseUrlLabel: 'API base URL',
@@ -216,6 +217,7 @@ export const en = {
   providerModelPlaceholder: 'e.g. deepseek-flash',
   providerModelPlaceholderOpenai: 'e.g. gpt-4o-mini',
   providerModelPlaceholderAnthropic: 'e.g. claude-sonnet-4',
+  providerModelPlaceholderOpenaiResponses: 'e.g. gpt-4.1-mini',
   providerModelsFetch: 'Fetch models',
   providerModelsLoading: 'Fetching…',
   providerModelsFailed: 'Could not fetch the model list; check the URL and API key',
@@ -244,9 +246,14 @@ export const en = {
     'The built-in DeepSeek provider always uses the official URL, model and protocol; only its API key, system prompt and supported features can change.',
   providerProtocolLabel: 'API protocol',
   providerProtocolDeepseek: 'DeepSeek compatible',
-  providerProtocolOpenai: 'OpenAI compatible',
+  providerProtocolAnthropic: 'Anthropic compatible',
+  providerProtocolOpenai: 'OpenAI Chat Completions compatible',
+  providerProtocolOpenaiResponses: 'OpenAI Responses compatible',
   providerProtocolHint:
-    'DeepSeek-compatible URLs are detected by shape: a site root or a path containing /anthropic uses the DeepSeek extensions, while a versioned path such as /v1 uses the standard Anthropic Messages API. OpenAI compatibility uses /v1/chat/completions and covers chat plus inline images. On third-party endpoints smart search runs one official retrieval first and injects the result, and voice plus balance always use the official service. The built-in provider always uses the DeepSeek protocol.',
+    'DeepSeek compatibility uses the DeepSeek Anthropic extensions (a site root or /anthropic path is completed to /anthropic/v1). Anthropic compatibility uses the standard Anthropic Messages API (/v1/messages, attachments unavailable). OpenAI Chat Completions compatibility uses /v1/chat/completions and OpenAI Responses compatibility uses /v1/responses; both support chat and inline images. On third-party endpoints smart search runs one official retrieval first and injects the result, and voice plus balance always use the official service. The built-in provider always uses the DeepSeek protocol.',
+  providerSessionIdCompat: 'Session ID compatibility (CommandCode)',
+  providerSessionIdCompatHint:
+    'For providers that require a session ID (such as CommandCode): requests carry the conversation’s stable session ID in the body (prompt_cache_key for OpenAI protocols, metadata.user_id for Anthropic, plus generic session_id fields), and the Anthropic protocol sends only the CORS-friendly Authorization header. When off, none of these fields are added.',
   providerEndpointHint:
     'Enter a site root (the /anthropic/v1 prefix is appended) or paste the full /messages endpoint. The endpoint must allow cross-origin requests, and an HTTPS page cannot call http:// addresses.',
   providerEndpointHintAnthropic:
@@ -254,10 +261,12 @@ export const en = {
   providerEndpointPreview: 'Request URL: {url}',
   providerEndpointHintOpenai:
     'Enter either the root URL or a /v1 URL and /v1/chat/completions is filled in automatically. The endpoint must allow cross-origin requests, and an HTTPS page cannot call http:// addresses.',
+  providerEndpointHintResponses:
+    'Enter either the root URL or a /v1 URL and /v1/responses is filled in automatically. The endpoint must allow cross-origin requests, and an HTTPS page cannot call http:// addresses.',
   openAiDocumentUnsupported:
     'OpenAI-compatible endpoints do not accept document attachments yet. Attach images instead, or switch to a DeepSeek provider.',
   anthropicAttachmentUnsupported:
-    'Standard Anthropic-compatible endpoints do not accept attachments yet. Remove the attachments or switch to a DeepSeek-shaped endpoint (a URL containing /anthropic).',
+    'Anthropic-compatible endpoints do not accept attachments yet. Remove the attachments or switch to a DeepSeek provider.',
   officialKeyLabel: 'Official API key',
   officialKeyHint:
     'Web search, voice and balance are served by DeepSeek itself, regardless of the provider selected above; leave empty to reuse the built-in DeepSeek key.',

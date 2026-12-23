@@ -1,9 +1,9 @@
-import { getProviderShape, modelsUrl, type Provider } from '../providers.js'
+import { modelsUrl, type Provider } from '../providers.js'
 import { ApiError, modelHeaders, request } from './client.js'
 
 /**
- * GET /models 拉取模型列表。DeepSeek 与 OpenAI 兼容端点返回同一种结构：
- * `{ object: 'list', data: [{ id: '...' }, ...] }`，鉴权都用 Bearer。
+ * GET /models 拉取模型列表。各协议端点都返回同一种结构：
+ * `{ object: 'list', data: [{ id: '...' }, ...] }`，标准 Anthropic 额外带规范鉴权头。
  */
 export const listModels = async (provider: Provider, signal?: AbortSignal): Promise<string[]> => {
   if (provider.baseUrl === '') {
@@ -11,7 +11,7 @@ export const listModels = async (provider: Provider, signal?: AbortSignal): Prom
   }
   const response = await request(modelsUrl(provider.baseUrl, provider.protocol), {
     method: 'GET',
-    headers: modelHeaders(provider.apiKey, getProviderShape(provider)),
+    headers: modelHeaders(provider.apiKey, provider.protocol, provider.sessionIdCompat),
     signal,
   })
   const text = await response.text()

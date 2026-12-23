@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { TranslationMessage } from '../../i18n/index.js'
 import { getAbortReason } from '../../utils/abort.js'
+import { createId } from '../../utils/id.js'
 import type { Provider } from '../providers.js'
 import { getActiveProvider } from '../providers.js'
 import * as db from '../chat/db.js'
@@ -375,6 +376,8 @@ export const generateInitialMemory = (): Promise<GenerationResult> => {
       throw new Error('Memory is not enabled')
     }
     const provider = getActiveProvider()
+    // 同一批任务的所有补全共用一个会话 ID，满足要求会话 ID 的端点
+    const taskSessionId = provider.sessionIdCompat ? createId() : undefined
     const digests = await loadDigests()
     if (digests.length === 0) {
       return { sessions: 0, requests: 0 }
@@ -403,7 +406,8 @@ export const generateInitialMemory = (): Promise<GenerationResult> => {
             user: buildInitialUser(formatMemoryForPrompt(latest), batch),
             maxTokens: 1200,
           },
-          controller.signal
+          controller.signal,
+          taskSessionId
         )
         const ops = parseMemoryOps(text)
         if (ops) {
@@ -493,7 +497,8 @@ export const runMemoryExtraction = async ({
           memory: formatMemoryForPrompt(current),
         }),
       },
-      signal
+      signal,
+      sessionId
     )
   } catch (error) {
     if (signal.aborted) {
@@ -533,12 +538,14 @@ export const regenerateProfile = async (signal: AbortSignal): Promise<boolean> =
     return false
   }
   const provider = getActiveProvider()
+  const taskSessionId = provider.sessionIdCompat ? createId() : undefined
   let text: string
   try {
     text = await requestCompletion(
       provider,
       { system: PROFILE_SYSTEM, user: buildProfileUser(current), maxTokens: 800 },
-      signal
+      signal,
+      taskSessionId
     )
   } catch (error) {
     if (signal.aborted) {

@@ -3,6 +3,7 @@ import { getAbortReason, throwIfAborted } from '../../utils/abort.js'
 import { createId } from '../../utils/id.js'
 import { ApiError, streamMessage } from '../api/client.js'
 import { streamOpenAiMessage } from '../api/openai.js'
+import { streamResponsesMessage } from '../api/responses.js'
 import type { CreateMessageRequest, MessageParam, MessageStreamEvent } from '../api/types.js'
 import { extractFileIds, getFileErrorCode, isRetryableApiError } from '../api/errors.js'
 import {
@@ -17,6 +18,7 @@ import {
   getActiveProvider,
   getCapabilities,
   getProviderShape,
+  anthropicSessionField,
   resolveSystemPrompt,
   type Provider,
 } from '../providers.js'
@@ -38,6 +40,7 @@ import {
 } from '../memory/index.js'
 import { notifyOfficialSearchFailed, runOfficialSearch } from './officialSearch.js'
 import { createOpenAiRequest } from './openaiRequest.js'
+import { createResponsesRequest } from './responsesRequest.js'
 import {
   applyEvent,
   canContinueReply,
@@ -103,7 +106,8 @@ const createRequestBody = (
   messages: MessageParam[],
   withTitle: boolean,
   context?: string,
-  memoryContext?: string
+  memoryContext?: string,
+  sessionId?: string
 ): CreateMessageRequest => {
   const capabilities = getCapabilities(provider)
   const model = initial.model ?? provider.model
@@ -117,6 +121,7 @@ const createRequestBody = (
       ...(capabilities.thinking && initial.thinking
         ? { thinking: { type: 'enabled', budget_tokens: ANTHROPIC_THINKING_BUDGET } }
         : {}),
+      ...anthropicSessionField(provider, sessionId),
     }
   }
   return {
@@ -130,6 +135,7 @@ const createRequestBody = (
       ? { safety_check: SAFETY_CHECK, tools: serverTools(initial.search ?? false) }
       : {}),
     ...(withTitle && provider.builtin ? { title: { enabled: true } } : {}),
+    ...anthropicSessionField(provider, sessionId),
   }
 }
 
@@ -339,6 +345,7 @@ const createReply = (): AssistantMessage => {
   const { thinking, search } = useSettings.getState()
   const provider = getActiveProvider()
   const capabilities = getCapabilities(provider)
+  const shape = getProviderShape(provider)
   return {
     id: createId(),
     role: 'assistant',
@@ -347,8 +354,8 @@ const createReply = (): AssistantMessage => {
     providerId: provider.id,
     thinking: thinking && capabilities.thinking,
     search: search && capabilities.search,
-    // 续写依赖 assistant 预填充：OpenAI 兼容协议不支持，Anthropic 兼容接口都支持
-    prefix: getProviderShape(provider) !== 'openai',
+    // 续写依赖 assistant 预填充：OpenAI 协议不支持，Anthropic 系协议都支持
+    prefix: shape === 'deepseek' || shape === 'anthropic',
     status: 'pending',
     blocks: [],
   }
@@ -1208,7 +1215,7 @@ const scheduleAutoTitle = (
   titleTasks.get(sessionId)?.abort()
   titleTasks.set(sessionId, controller)
   const timer = setTimeout(() => controller.abort(), TITLE_TIMEOUT_MS)
-  void requestSessionTitle(provider, request.question.content, answer, controller.signal)
+  void requestSessionTitle(provider, request.question.content, answer, controller.signal, sessionId)
     .then((title) => {
       if (!controller.signal.aborted && title !== '') {
         applyAutoTitle(sessionId, title)
@@ -1336,8 +1343,8 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         const shape = getProviderShape(provider)
         usedProvider = provider
         let events: AsyncGenerator<MessageStreamEvent>
-        if (shape === 'openai') {
-          // 与 Anthropic 形态一致：搜索只在开启时预取一次，重试复用已有结果
+        if (shape === 'openai' || shape === 'responses') {
+          // 与 Anthropic 协议一致：搜索只在开启时预取一次，重试复用已有结果
           if (initial.search && !searched) {
             searched = true
             const prepass = await runSearchPrepass(
@@ -1349,20 +1356,38 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             reply = prepass.reply
             searchContext = prepass.context
           }
-          const body = await createOpenAiRequest(
-            provider,
-            {
-              history: prepared.history,
-              question: prepared.question,
-              context: searchContext,
-              memoryContext: memoryContext?.context,
-            },
-            loadAttachmentBlob(sessionId),
-            controller.signal
-          )
-          events = streamOpenAiMessage(provider.apiKey, provider.baseUrl, body, controller.signal)
+          const inlineContext = {
+            history: prepared.history,
+            question: prepared.question,
+            context: searchContext,
+            memoryContext: memoryContext?.context,
+            thinking: initial.thinking ?? false,
+            sessionId,
+          }
+          if (shape === 'openai') {
+            const body = await createOpenAiRequest(
+              provider,
+              inlineContext,
+              loadAttachmentBlob(sessionId),
+              controller.signal
+            )
+            events = streamOpenAiMessage(provider.apiKey, provider.baseUrl, body, controller.signal)
+          } else {
+            const body = await createResponsesRequest(
+              provider,
+              inlineContext,
+              loadAttachmentBlob(sessionId),
+              controller.signal
+            )
+            events = streamResponsesMessage(
+              provider.apiKey,
+              provider.baseUrl,
+              body,
+              controller.signal
+            )
+          }
         } else if (shape === 'anthropic') {
-          // 标准 Anthropic 形态没有 Files API，附件在设置页已置灰；切换提供商后残留的附件明确报错，不静默丢弃
+          // Anthropic 协议没有 Files API，附件在设置页已置灰；切换提供商后残留的附件明确报错，不静默丢弃
           if (prepared.question.files.length > 0) {
             throw new ApiError('protocol', { key: 'anthropicAttachmentUnsupported' })
           }
@@ -1394,9 +1419,12 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
               messages,
               false,
               searchContext,
-              memoryContext?.context
+              memoryContext?.context,
+              sessionId
             ),
-            controller.signal
+            controller.signal,
+            'anthropic',
+            provider.sessionIdCompat
           )
         } else {
           const messages = toRequestMessages(
@@ -1415,9 +1443,12 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
               messages,
               titleRequests.has(controller),
               undefined,
-              memoryContext?.context
+              memoryContext?.context,
+              sessionId
             ),
-            controller.signal
+            controller.signal,
+            'deepseek',
+            provider.sessionIdCompat
           )
         }
         const blockIndexes = new Map<number, number>()
